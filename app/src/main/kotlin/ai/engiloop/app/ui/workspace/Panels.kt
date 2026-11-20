@@ -2,6 +2,8 @@ package ai.engiloop.app.ui.workspace
 
 import ai.engiloop.app.container
 import ai.engiloop.app.ui.projects.ProjectsViewModel
+import ai.engiloop.app.ui.git.GitPanel
+import ai.engiloop.app.ui.terminal.TerminalPane
 import ai.engiloop.app.ui.editor.ChangesState
 import ai.engiloop.app.ui.editor.CodeEditor
 import ai.engiloop.app.ui.editor.EditorDoc
@@ -271,11 +273,21 @@ private fun FileTree(root: File, onOpenFile: (File) -> Unit) {
 
 @Composable
 fun TerminalPanel(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelTitle("Terminal")
-        NotBuiltYet("The terminal", 11, "It will attach to the engine's own PTY API (/api/pty) inside the same userland.")
+    // Phones have no bottom panel, so git lives next to the terminal here.
+    var showGit by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = if (showGit) 1 else 0) {
+            Tab(selected = !showGit, onClick = { showGit = false }, text = { Text("Terminal") })
+            Tab(selected = showGit, onClick = { showGit = true }, text = { Text("Git") })
+        }
+        if (showGit) GitPanel() else TerminalPane()
     }
 }
+
+/** States plainly that something is not available, without promising a date. */
+@Composable
+private fun Unavailable(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -284,14 +296,18 @@ fun BottomPanel(modifier: Modifier = Modifier, tab: BottomTab, onSelect: (Bottom
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
             BottomTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { onSelect(t) }, text = { Text(t.label) }) }
         }
-        Column(Modifier.padding(12.dp)) {
-            when (tab) {
-                BottomTab.TERMINAL -> NotBuiltYet("The terminal", 11)
-                BottomTab.GIT -> NotBuiltYet("Git changes", 11)
-                BottomTab.BUILD -> NotBuiltYet("Build results", 11)
-                BottomTab.LOGS -> EngineLog()
-                BottomTab.PROBLEMS -> NotBuiltYet("Problems", 11, "The engine runs language servers, but its HTTP API does not expose their diagnostics yet.")
-                BottomTab.OUTPUT -> NotBuiltYet("Run output", 11)
+        when (tab) {
+            BottomTab.TERMINAL -> TerminalPane()
+            BottomTab.GIT -> GitPanel()
+            BottomTab.LOGS -> Column(Modifier.padding(12.dp)) { EngineLog() }
+            BottomTab.BUILD -> Column(Modifier.padding(12.dp)) {
+                Unavailable("There is no separate build runner. Run builds in the Terminal tab (for example ./gradlew build or npm run build); the agent can also run them.")
+            }
+            BottomTab.OUTPUT -> Column(Modifier.padding(12.dp)) {
+                Unavailable("Run programs in the Terminal tab; their output appears there.")
+            }
+            BottomTab.PROBLEMS -> Column(Modifier.padding(12.dp)) {
+                Unavailable("Not available: the engine runs language servers, but its HTTP API does not expose their diagnostics.")
             }
         }
     }

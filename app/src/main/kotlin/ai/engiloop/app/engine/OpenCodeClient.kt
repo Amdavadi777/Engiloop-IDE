@@ -9,6 +9,13 @@ import ai.engiloop.core.engine.DataEnvelope
 import ai.engiloop.core.engine.EngineEvent
 import ai.engiloop.core.engine.FileDiffInfo
 import ai.engiloop.core.engine.ModelRef
+import ai.engiloop.core.git.VcsFileStatus
+import ai.engiloop.core.git.VcsInfo
+import ai.engiloop.core.terminal.PtyCreateRequest
+import ai.engiloop.core.terminal.PtyInfo
+import ai.engiloop.core.terminal.PtyUpdateRequest
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import ai.engiloop.core.extensions.McpStatus
 import ai.engiloop.core.extensions.PluginCheckRequest
 import ai.engiloop.core.extensions.PluginInfo
@@ -36,6 +43,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Credentials
@@ -146,6 +154,28 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
     ).data
     suspend fun updatePlugins(targets: List<String>) =
         send("POST", OpenCodeApi.PLUGINS + "/update", json.encodeToString(PluginUpdateRequest.serializer(), PluginUpdateRequest(targets)))
+
+    // Terminal (spec 15): PTYs run inside the engine, in the same userland as the agent.
+    private fun loc(dir: String) = "?" + OpenCodeApi.locationQuery(dir)
+    suspend fun createPty(dir: String, request: PtyCreateRequest): PtyInfo =
+        post(OpenCodeApi.PTY + loc(dir), request, PtyCreateRequest.serializer(), DataEnvelope.serializer(PtyInfo.serializer())).data
+    suspend fun resizePty(dir: String, id: String, request: PtyUpdateRequest) =
+        send("PUT", OpenCodeApi.pty(id) + loc(dir), json.encodeToString(PtyUpdateRequest.serializer(), request))
+    suspend fun removePty(dir: String, id: String) = send("DELETE", OpenCodeApi.pty(id) + loc(dir), null)
+
+    /** Opens the PTY stream. [cursor] resumes after a reconnect; -1 asks for no replay. */
+    fun connectPty(dir: String, id: String, cursor: Long?, listener: WebSocketListener): WebSocket {
+        val q = loc(dir) + (cursor?.let { "&cursor=$it" } ?: "")
+        return http.newWebSocket(request(OpenCodeApi.pty(id) + "/connect" + q).build(), listener)
+    }
+
+    // Git through the engine's VCS API (read side); writes run git in the userland.
+    suspend fun vcs(dir: String): VcsInfo = get(OpenCodeApi.VCS + loc(dir), DataEnvelope.serializer(VcsInfo.serializer())).data
+    suspend fun vcsStatus(dir: String): List<VcsFileStatus> =
+        get(OpenCodeApi.VCS_STATUS + loc(dir), DataEnvelope.serializer(ListSerializer(VcsFileStatus.serializer()))).data
+    suspend fun vcsBranches(dir: String): List<String> =
+        get(OpenCodeApi.VCS + "/branch" + loc(dir), DataEnvelope.serializer(ListSerializer(String.serializer()))).data
+    suspend fun vcsInit(dir: String) = send("POST", OpenCodeApi.VCS + "/init" + loc(dir), "")
 
     /** Live engine events. Unknown event types are passed through untouched, never invented. */
     fun events(): Flow<EngineEvent> = callbackFlow {

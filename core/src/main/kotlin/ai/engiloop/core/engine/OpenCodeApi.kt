@@ -27,6 +27,9 @@ object OpenCodeApi {
     const val INTEGRATIONS = "/api/integration"
     const val CREDENTIALS = "/api/credential"
     const val PLUGINS = "/api/plugin"
+    const val PTY = "/api/pty"
+    const val VCS = "/api/vcs"
+    fun pty(id: String) = "$PTY/${seg(id)}"
     fun mcpServer(name: String) = "/api/experimental/mcp/${seg(name)}"
 
     fun connectKey(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/key"
