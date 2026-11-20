@@ -3,6 +3,10 @@ package ai.engiloop.app.ui.workspace
 import ai.engiloop.app.container
 import ai.engiloop.app.diagnostics.DiagnosticsScreen
 import ai.engiloop.app.ui.storage.StorageScreen
+import ai.engiloop.app.ui.projects.ProjectsScreen
+import ai.engiloop.app.ui.projects.ProjectsViewModel
+import androidx.compose.foundation.clickable
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ai.engiloop.core.runtime.EngineState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -80,6 +84,13 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     var pane by rememberSaveable { mutableStateOf(Pane.AGENT) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     var storage by rememberSaveable { mutableStateOf(false) }
+    var projectsOpen by rememberSaveable { mutableStateOf(false) }
+    val projectsVm: ProjectsViewModel = viewModel()
+    val project by projectsVm.current.collectAsState()
+    if (projectsOpen) {
+        Box(Modifier.safeDrawingPadding()) { ProjectsScreen(onClose = { projectsOpen = false }, vm = projectsVm) }
+        return
+    }
     if (diagnostics) {
         Box(Modifier.safeDrawingPadding()) { DiagnosticsScreen(onClose = { diagnostics = false }) }
         return
@@ -93,7 +104,12 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
         modifier = Modifier.safeDrawingPadding(),
         topBar = {
             TopAppBar(
-                title = { Text("EngiLoop", style = MaterialTheme.typography.titleMedium) },
+                title = {
+                    Column(Modifier.clickable { projectsOpen = true }) {
+                        Text("EngiLoop", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(project?.name ?: "Open a project", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                },
                 actions = {
                     AssistChip(onClick = {}, label = { Text(engineLabel(engine)) })
                     if (wide) {
@@ -111,7 +127,8 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
         bottomBar = { if (!wide) CompactNav(pane) { pane = it } },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            if (wide) WideWorkspace(showLeft, showRight, showBottom) else CompactWorkspace(pane)
+            val openProjects = { projectsOpen = true }
+            if (wide) WideWorkspace(showLeft, showRight, showBottom, openProjects) else CompactWorkspace(pane, openProjects)
         }
     }
 }
@@ -129,20 +146,20 @@ private fun CompactNav(current: Pane, onSelect: (Pane) -> Unit) {
 }
 
 @Composable
-private fun CompactWorkspace(pane: Pane) {
+private fun CompactWorkspace(pane: Pane, onOpenProjects: () -> Unit) {
     val holder = rememberSaveableStateHolder()
     holder.SaveableStateProvider(pane.name) {
         when (pane) {
             Pane.AGENT -> AgentPanel()
             Pane.EDITOR -> EditorPanel()
-            Pane.FILES -> FilesPanel()
+            Pane.FILES -> FilesPanel(onOpenProjects = onOpenProjects)
             Pane.TERMINAL -> TerminalPanel()
         }
     }
 }
 
 @Composable
-private fun WideWorkspace(showLeft: Boolean, showRight: Boolean, showBottom: Boolean) {
+private fun WideWorkspace(showLeft: Boolean, showRight: Boolean, showBottom: Boolean, onOpenProjects: () -> Unit) {
     var leftWidth by rememberSaveable { mutableFloatStateOf(360f) }
     var rightWidth by rememberSaveable { mutableFloatStateOf(260f) }
     var bottomHeight by rememberSaveable { mutableFloatStateOf(220f) }
@@ -157,7 +174,7 @@ private fun WideWorkspace(showLeft: Boolean, showRight: Boolean, showBottom: Boo
             EditorPanel(Modifier.weight(1f))
             if (showRight) {
                 Divider(vertical = true) { rightWidth = (rightWidth - it).coerceIn(180f, 480f) }
-                FilesPanel(Modifier.width(rightWidth.dp).fillMaxHeight().background(surface))
+                FilesPanel(Modifier.width(rightWidth.dp).fillMaxHeight().background(surface), onOpenProjects = onOpenProjects)
             }
         }
         if (showBottom) {

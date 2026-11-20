@@ -1,6 +1,8 @@
 package ai.engiloop.app
 
 import ai.engiloop.app.data.AppPreferences
+import ai.engiloop.app.data.EngiLoopDatabase
+import ai.engiloop.app.data.ProjectRepository
 import ai.engiloop.app.engine.EngineController
 import ai.engiloop.app.runtime.RuntimeInstaller
 import ai.engiloop.app.runtime.RuntimePaths
@@ -26,6 +28,8 @@ class AppContainer(app: Application) {
     val preferences = AppPreferences(app)
     val installer = RuntimeInstaller(app, paths)
     val engine = EngineController(app, paths, scope)
+    val database = EngiLoopDatabase.create(app)
+    val projects = ProjectRepository(app, paths, database.projects(), engine)
 }
 
 val android.content.Context.container: AppContainer

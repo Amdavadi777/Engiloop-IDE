@@ -32,16 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ai.engiloop.app.ui.projects.ProjectsViewModel
 
 @Composable
-fun AgentPanel(modifier: Modifier = Modifier, vm: AgentViewModel = viewModel()) {
+fun AgentPanel(modifier: Modifier = Modifier, vm: AgentViewModel = viewModel(), projects: ProjectsViewModel = viewModel()) {
+    val project by projects.current.collectAsState()
     val engine by vm.engineState.collectAsState()
     val ui by vm.ui.collectAsState()
 
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PanelTitle("Agent")
         when (val s = engine) {
-            is EngineState.Running -> RunningAgent(s, ui, vm)
+            is EngineState.Running -> RunningAgent(s, ui, vm, project?.let(projects::guestPathOf))
             EngineState.Starting -> Text("Starting the OpenCode engine…")
             is EngineState.Provisioning -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("First run: installing git and ripgrep into the Linux userland. This happens once.")
@@ -62,7 +64,7 @@ fun AgentPanel(modifier: Modifier = Modifier, vm: AgentViewModel = viewModel()) 
 }
 
 @Composable
-private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentViewModel) {
+private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentViewModel, directory: String?) {
     var prompt by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("OpenCode ${s.version} on this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -95,7 +97,7 @@ private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentView
                 value = prompt, onValueChange = { prompt = it },
                 modifier = Modifier.weight(1f), placeholder = { Text("Describe a task") }, maxLines = 6,
             )
-            IconButton(onClick = { vm.send(prompt); prompt = "" }, enabled = prompt.isNotBlank()) {
+            IconButton(onClick = { if (directory != null) vm.send(prompt, directory) else vm.send(prompt); prompt = "" }, enabled = prompt.isNotBlank()) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
             }
         }

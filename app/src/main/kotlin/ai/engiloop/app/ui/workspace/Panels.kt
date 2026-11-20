@@ -1,6 +1,14 @@
 package ai.engiloop.app.ui.workspace
 
-import ai.engiloop.app.container
+import ai.engiloop.app.ui.projects.ProjectsViewModel
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.io.File
 import ai.engiloop.app.ui.theme.CodeTextStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -55,25 +62,77 @@ fun EditorPanel(modifier: Modifier = Modifier) {
     }
 }
 
-/** Real listing of the on-device projects directory. Editing actions arrive in phase 5. */
+/**
+ * Project explorer (spec 10): a lazily loaded tree of the open project's real folder.
+ * Folders are read only when expanded, so large projects stay fast.
+ */
 @Composable
-fun FilesPanel(modifier: Modifier = Modifier) {
-    val root = LocalContext.current.container.paths.projects
-    val entries = remember(root) { root.mkdirs(); root.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).orEmpty() }
+fun FilesPanel(
+    modifier: Modifier = Modifier,
+    projects: ProjectsViewModel = viewModel(),
+    onOpenProjects: () -> Unit = {},
+    onOpenFile: (File) -> Unit = {},
+) {
+    val project by projects.current.collectAsState()
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelTitle("Files")
-        if (entries.isEmpty()) {
-            Text("No projects yet. Projects are stored on this device in the app's private storage.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            NotBuiltYet("Create, import and clone", 5)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            PanelTitle(project?.name ?: "Files")
+            TextButton(onClick = onOpenProjects) { Text("Projects") }
         }
-        LazyColumn {
-            items(entries) { f ->
-                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (f.isDirectory) Icons.Outlined.Folder else Icons.Outlined.Description, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(f.name, style = CodeTextStyle)
+        val p = project
+        if (p == null) {
+            Text("No project open. Create, import or clone one from Projects.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
+        FileTree(projects.dirOf(p), onOpenFile)
+    }
+}
+
+private data class TreeRow(val file: File, val depth: Int)
+
+@Composable
+private fun FileTree(root: File, onOpenFile: (File) -> Unit) {
+    val expanded = remember(root) { mutableStateListOf<String>() }
+    var version by remember(root) { mutableIntStateOf(0) }
+    val rows = remember(root, expanded.toList(), version) {
+        fun children(dir: File) = dir.listFiles().orEmpty()
+            .filter { it.name != ".git" }
+            .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+        buildList {
+            fun walk(dir: File, depth: Int) {
+                children(dir).forEach { f ->
+                    add(TreeRow(f, depth))
+                    if (f.isDirectory && f.path in expanded) walk(f, depth + 1)
                 }
+            }
+            walk(root, 0)
+        }
+    }
+    if (rows.isEmpty()) Text("This project is empty.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = { version++ }) { Text("Refresh") }
+    LazyColumn {
+        items(rows, key = { it.file.path }) { row ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable {
+                        if (row.file.isDirectory) {
+                            if (row.file.path in expanded) expanded.remove(row.file.path) else expanded.add(row.file.path)
+                        } else onOpenFile(row.file)
+                    }
+                    .padding(start = (row.depth * 14).dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    when {
+                        row.file.isDirectory && row.file.path in expanded -> Icons.Outlined.FolderOpen
+                        row.file.isDirectory -> Icons.Outlined.Folder
+                        else -> Icons.Outlined.Description
+                    },
+                    null, Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(row.file.name, style = CodeTextStyle, maxLines = 1)
             }
         }
     }

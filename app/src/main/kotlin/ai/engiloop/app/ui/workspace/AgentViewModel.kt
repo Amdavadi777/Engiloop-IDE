@@ -75,12 +75,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun send(text: String) {
+    fun send(text: String, guestDirectory: String = EngineLaunchSpec.GUEST_WORKSPACE) {
         val client = engine.client ?: return
         viewModelScope.launch {
             runCatching {
                 val id = _ui.value.activeSessionId ?: client.createSession(
-                    CreateSessionRequest(location = LocationRef(EngineLaunchSpec.GUEST_WORKSPACE)),
+                    CreateSessionRequest(location = LocationRef(guestDirectory)),
                 ).also { s -> _ui.update { it.copy(sessions = listOf(s) + it.sessions, activeSessionId = s.id) } }.id
                 _ui.update { it.copy(transcript = it.transcript + "\n\n> $text\n\n") }
                 client.prompt(id, text)
