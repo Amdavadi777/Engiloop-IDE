@@ -1,6 +1,7 @@
 package ai.engiloop.app.engine
 
 import ai.engiloop.app.runtime.RuntimePaths
+import ai.engiloop.core.chat.DefaultAgents
 import ai.engiloop.core.engine.EngineLaunchSpec
 import ai.engiloop.core.engine.Provisioning
 import ai.engiloop.core.runtime.EngineState
@@ -62,6 +63,7 @@ class EngineController(
             val secret = ByteArray(24).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
             val spec = spec(port = ServerSocket(0).use { it.localPort }, password = secret)
             if (!File(rootfs, Provisioning.MARKER).exists() && !provision(spec)) return@launch
+            installAgentModes()
             _state.value = EngineState.Starting
             val started = runCatching { processFor(spec, spec.command()) }.getOrElse {
                 fail(null, "Could not start the runtime launcher: ${it.message}")
@@ -84,6 +86,12 @@ class EngineController(
         port = port,
         password = password,
     )
+
+    /** Writes EngiLoop's Ask/Debug/Review agent files; only these names are touched. */
+    private fun installAgentModes() {
+        val dir = File(paths.home, DefaultAgents.DIR).apply { mkdirs() }
+        DefaultAgents.files.forEach { (name, text) -> File(dir, name).writeText(text + "\n") }
+    }
 
     data class GuestResult(val exitCode: Int?, val output: String, val durationMs: Long)
 
@@ -138,6 +146,9 @@ class EngineController(
         if (exit != 0) { fail(exit, "Setting up the Linux userland failed. Check the network and retry."); return false }
         return true
     }
+
+    /** The engine's recent console output, secrets already masked. */
+    fun recentLog(): List<String> = synchronized(log) { log.toList() }
 
     fun stop() {
         process?.destroy()

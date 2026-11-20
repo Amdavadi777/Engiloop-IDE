@@ -1,6 +1,10 @@
 package ai.engiloop.app.engine
 
+import ai.engiloop.core.engine.AgentInfo
+import ai.engiloop.core.engine.AgentRequest
 import ai.engiloop.core.engine.CreateSessionRequest
+import ai.engiloop.core.engine.PermissionReplyRequest
+import ai.engiloop.core.engine.RevertStageRequest
 import ai.engiloop.core.engine.DataEnvelope
 import ai.engiloop.core.engine.EngineEvent
 import ai.engiloop.core.engine.OpenCodeApi
@@ -17,6 +21,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
@@ -50,6 +55,27 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
     suspend fun prompt(sessionId: String, text: String): JsonObject =
         post(OpenCodeApi.prompt(sessionId), PromptRequest(text), PromptRequest.serializer(), JsonObject.serializer())
 
+    suspend fun messages(sessionId: String): List<JsonElement> =
+        get(OpenCodeApi.messages(sessionId) + "?limit=200&order=asc", DataEnvelope.serializer(ListSerializer(JsonElement.serializer()))).data
+
+    suspend fun agents(): List<AgentInfo> = get(OpenCodeApi.AGENTS, DataEnvelope.serializer(ListSerializer(AgentInfo.serializer()))).data
+
+    suspend fun setAgent(sessionId: String, agent: String) =
+        send("POST", OpenCodeApi.sessionAgent(sessionId), json.encodeToString(AgentRequest.serializer(), AgentRequest(agent)))
+
+    suspend fun interrupt(sessionId: String) = send("POST", OpenCodeApi.interrupt(sessionId), "{}")
+
+    suspend fun replyPermission(sessionId: String, requestId: String, decision: String) = send(
+        "POST", OpenCodeApi.permissionReply(sessionId, requestId),
+        json.encodeToString(PermissionReplyRequest.serializer(), PermissionReplyRequest(decision)),
+    )
+
+    /** Undo: stage a revert to just before [messageId], then commit or clear it. */
+    suspend fun revertStage(sessionId: String, messageId: String) =
+        send("POST", OpenCodeApi.revertStage(sessionId), json.encodeToString(RevertStageRequest.serializer(), RevertStageRequest(messageId)))
+    suspend fun revertCommit(sessionId: String) = send("POST", OpenCodeApi.revertCommit(sessionId), "{}")
+    suspend fun revertClear(sessionId: String) = send("DELETE", OpenCodeApi.revert(sessionId), null)
+
     /** Live engine events. Unknown event types are passed through untouched, never invented. */
     fun events(): Flow<EngineEvent> = callbackFlow {
         val call = http.newCall(request(OpenCodeApi.EVENTS).header("Accept", "text/event-stream").build())
@@ -73,6 +99,14 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
         }.apply { name = "opencode-events"; isDaemon = true; start() }
         awaitClose { call.cancel(); reader.interrupt() }
     }.flowOn(Dispatchers.IO)
+
+    /** For calls whose response body EngiLoop does not need. Errors still surface with the engine's message. */
+    private suspend fun send(method: String, path: String, body: String?) = withContext(Dispatchers.IO) {
+        val rb = body?.toRequestBody(jsonType)
+        http.newCall(request(path).method(method, rb).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("$method $path failed: HTTP ${r.code} ${r.body?.string()?.take(300)}")
+        }
+    }
 
     private fun request(path: String) = Request.Builder().url(baseUrl + path).header("Authorization", auth)
 

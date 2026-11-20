@@ -30,6 +30,10 @@ object OpenCodeApi {
     fun messages(sessionId: String) = "/api/session/$sessionId/message"
     fun permissionReply(sessionId: String, requestId: String) =
         "/api/session/$sessionId/permission/$requestId/reply"
+    fun sessionAgent(sessionId: String) = "/api/session/$sessionId/agent"
+    fun revertStage(sessionId: String) = "/api/session/$sessionId/revert/stage"
+    fun revertCommit(sessionId: String) = "/api/session/$sessionId/revert/commit"
+    fun revert(sessionId: String) = "/api/session/$sessionId/revert"
 
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 }
@@ -53,6 +57,19 @@ data class CreateSessionRequest(
 
 @Serializable
 data class PromptRequest(val text: String)
+
+@Serializable
+data class AgentRequest(val agent: String)
+
+/** Permission.Reply in the engine: once, always or reject. */
+@Serializable
+data class PermissionReplyRequest(val decision: String, val message: String? = null)
+
+@Serializable
+data class RevertStageRequest(val messageID: String, val files: Boolean? = true)
+
+@Serializable
+data class AgentInfo(val id: String, val name: String? = null, val description: String? = null, val mode: String? = null, val hidden: Boolean = false)
 
 @Serializable
 data class DataEnvelope<T>(val data: T)
