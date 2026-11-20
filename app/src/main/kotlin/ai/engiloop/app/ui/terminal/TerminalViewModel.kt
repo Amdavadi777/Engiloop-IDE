@@ -126,6 +126,9 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(guestDirectory: String, title: String) {
         val client = engine.client ?: run { _state.update { it.copy(error = "Start the engine to open a terminal.") }; return }
+        try {
+            ai.engiloop.app.billing.PlanGate.terminals(_state.value.sessions.size, getApplication<Application>().container.account.tier.value)
+        } catch (e: ai.engiloop.app.billing.UpgradeRequired) { _state.update { it.copy(error = e.message) }; return }
         viewModelScope.launch {
             try {
                 val pty = client.createPty(guestDirectory, PtyCreateRequest(cwd = guestDirectory, title = title, env = mapOf("TERM" to "xterm-256color")))

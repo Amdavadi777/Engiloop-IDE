@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,6 +7,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
 }
+
+// Backend settings come from local.properties (never committed) or -P flags. Empty means
+// the build runs without accounts or subscriptions and says so in the app.
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+fun setting(key: String): String = (findProperty(key) as String?) ?: localProps.getProperty(key) ?: ""
 
 android {
     namespace = "ai.engiloop.app"
@@ -17,6 +26,8 @@ android {
         versionCode = 1
         versionName = "0.1.0-phase0"
         ndk { abiFilters += "arm64-v8a" } // the engine is only published for ARM64
+        buildConfigField("String", "BACKEND_URL", "\"${setting("engiloop.backendUrl")}\"")
+        buildConfigField("String", "BACKEND_ANON_KEY", "\"${setting("engiloop.backendAnonKey")}\"")
     }
 
     buildTypes {
@@ -68,6 +79,7 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.14.0")
+    implementation("com.android.billingclient:billing:8.0.0")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
