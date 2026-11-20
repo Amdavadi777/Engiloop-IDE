@@ -1,0 +1,24 @@
+{
+  "name": "engiloop-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted EngiLoop backend: email-code sign-in, Google Play subscription verification, plans, account deletion.",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "migrate": "node src/main.ts --migrate-only",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nodemailer": "^7.0.10",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/nodemailer": "^7.0.2",
+    "@types/pg": "^8.15.5",
+    "typescript": "^5.9.3"
+  }
+}

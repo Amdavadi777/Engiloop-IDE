@@ -23,8 +23,7 @@ Items marked **(you)** need the owner's accounts or decisions. Nothing here has 
   engiloop.signing.storePassword=…
   engiloop.signing.keyAlias=upload
   engiloop.signing.keyPassword=…
-  engiloop.backendUrl=https://<ref>.supabase.co
-  engiloop.backendAnonKey=…
+  engiloop.backendUrl=https://api.your-domain.com
   ```
 - [ ] Run `./scripts/fetch-proot.sh` (or the NDK build), then `./gradlew :app:bundleRelease`.
 - [ ] Install the release build on a device (`bundletool build-apks --connected-device …`). Check that R8 didn't break serialization, the editor and terminal bridges, or billing.
@@ -34,9 +33,9 @@ Items marked **(you)** need the owner's accounts or decisions. Nothing here has 
 ## 3. Play Console setup (you)
 - [ ] Create the app. Package `ai.engiloop.app` is a placeholder; change `applicationId` and `namespace` first if you want a different one, because it can't be changed after the first upload.
 - [ ] Store listing: use `STORE_LISTING.md`. You need a 512×512 icon, a 1024×500 feature graphic, and phone, 7-inch and 10-inch screenshots.
-- [ ] Privacy policy: host `PRIVACY_POLICY.md` on a public URL, put the URL in the listing, and set `privacy_policy_url` in `strings.xml`.
+- [ ] Privacy policy: fill in `PRIVACY_POLICY.md` and host it. The easy way is to save it as HTML at `backend/server/public/privacy.html`; your backend then serves it at `https://api.your-domain.com/privacy`. Put that URL in the listing and in `privacy_policy_url` in `strings.xml`.
 - [ ] Data safety form: use `DATA_SAFETY.md`.
-- [ ] Account deletion: the in-app path is More → Account and plan → Delete account. Also provide a web URL for deletion requests.
+- [ ] Account deletion: the in-app path is More → Account and plan → Delete account. The web URL is `https://api.your-domain.com/delete-account`, which your backend serves.
 - [ ] Content rating questionnaire (it's a developer tool with no user-generated public content), target audience (18+ or 13+, not children), and the ads declaration (no ads).
 - [ ] Subscriptions: `engiloop_pro` and `engiloop_ultra`, each with `monthly` and `yearly` base plans. Set prices per country (for example ₹199 and ₹399 a month).
 - [ ] Monetization setup: Pub/Sub topic for real-time developer notifications (see `backend/README.md`).
@@ -44,7 +43,7 @@ Items marked **(you)** need the owner's accounts or decisions. Nothing here has 
 - [ ] Release tracks: internal testing, then closed testing. New personal developer accounts must run a closed test with at least 12 testers for 14 days before production.
 
 ## 4. Backend (you)
-- [ ] Do every step in `backend/README.md` (Supabase project, migrations, functions, secrets, service account, Pub/Sub).
+- [ ] Do every step in `backend/README.md`: VPS, domain, mail, `.env`, Docker Compose (or systemd), service account, Pub/Sub, backups.
 
 ## 5. Before promoting to production
 - [ ] No open crash or ANR clusters in the pre-launch report.

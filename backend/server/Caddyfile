@@ -1,0 +1,13 @@
+# Caddy gets and renews the HTTPS certificate for $DOMAIN by itself.
+# The DNS A (and AAAA) record of $DOMAIN must point at this VPS, and ports 80 and 443 must be open.
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 128KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy api:8080
+}

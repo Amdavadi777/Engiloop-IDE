@@ -27,7 +27,6 @@ android {
         versionName = "0.9.0"
         ndk { abiFilters += "arm64-v8a" } // the engine is only published for ARM64
         buildConfigField("String", "BACKEND_URL", "\"${setting("engiloop.backendUrl")}\"")
-        buildConfigField("String", "BACKEND_ANON_KEY", "\"${setting("engiloop.backendAnonKey")}\"")
     }
 
     // Release signing comes from local.properties (never committed). Without it, release

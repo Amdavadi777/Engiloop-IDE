@@ -1,5 +1,5 @@
 // Pure mapping from Google Play's SubscriptionPurchaseV2 to an EngiLoop entitlement.
-// Kept free of Deno/Supabase imports so it runs under `node --test` too.
+// Pure functions, no I/O.
 
 export type Tier = "FREE" | "PRO" | "ULTRA";
 

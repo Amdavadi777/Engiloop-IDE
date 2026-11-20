@@ -53,15 +53,15 @@ private data class CachedEntitlement(val entitlement: Entitlement, val verifiedA
 class BackendException(message: String, val code: Int = 0) : IOException(message)
 
 /**
- * Accounts and entitlements (spec 20, 21). Sign-in is a 6-digit email code through Supabase
- * Auth; tokens are kept in [SecretStore]. The tier is decided by the backend after it
- * verified the purchase with Google, never by the app alone.
+ * Accounts and entitlements (spec 20, 21), against the self-hosted EngiLoop backend
+ * (backend/server). Sign-in is a 6-digit email code; tokens are kept in [SecretStore]. The
+ * tier is decided by the backend after it verified the purchase with Google, never by the
+ * app alone.
  */
 class AccountRepository(context: Context, private val scope: CoroutineScope) {
     private val secrets = SecretStore(context)
     private val base = BuildConfig.BACKEND_URL.trimEnd('/')
-    private val anonKey = BuildConfig.BACKEND_ANON_KEY
-    val configured = base.startsWith("https://") && anonKey.isNotBlank()
+    val configured = base.startsWith("https://")
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val json = OpenCodeApi.json
     private val jsonType = "application/json".toMediaType()
@@ -89,26 +89,26 @@ class AccountRepository(context: Context, private val scope: CoroutineScope) {
 
     suspend fun sendCode(email: String) {
         requireConfigured()
-        call("POST", "/auth/v1/otp", """{"email":${JsonPrimitive(email.trim())},"create_user":true}""", auth = false)
+        call("POST", "/v1/auth/code", """{"email":${JsonPrimitive(email.trim())}}""", auth = false)
     }
 
     suspend fun verifyCode(email: String, code: String) {
         requireConfigured()
-        val body = """{"type":"email","email":${JsonPrimitive(email.trim())},"token":${JsonPrimitive(code.trim())}}"""
-        val s = json.decodeFromString(Session.serializer(), call("POST", "/auth/v1/verify", body, auth = false))
+        val body = """{"email":${JsonPrimitive(email.trim())},"code":${JsonPrimitive(code.trim())}}"""
+        val s = json.decodeFromString(Session.serializer(), call("POST", "/v1/auth/verify", body, auth = false))
         store(s)
         _state.value = AccountState.SignedIn(s.user?.email ?: email.trim())
         runCatching { refreshEntitlement() }
     }
 
     suspend fun signOut() {
-        runCatching { call("POST", "/auth/v1/logout", "{}") }
+        session()?.let { s -> runCatching { raw("POST", "/v1/auth/logout", """{"refresh_token":${JsonPrimitive(s.refresh_token)}}""", null) } }
         clearLocal()
     }
 
     /** Deletes the account on the server (and everything tied to it), then signs out here. */
     suspend fun deleteAccount() {
-        call("POST", "/functions/v1/delete-account", "{}")
+        call("DELETE", "/v1/account", null)
         clearLocal()
     }
 
@@ -124,14 +124,14 @@ class AccountRepository(context: Context, private val scope: CoroutineScope) {
 
     suspend fun refreshEntitlement() {
         if (session() == null) return
-        val e = json.decodeFromString(Entitlement.serializer(), call("GET", "/functions/v1/entitlement", null))
+        val e = json.decodeFromString(Entitlement.serializer(), call("GET", "/v1/entitlement", null))
         saveEntitlement(e)
     }
 
     /** Sends a Play purchase to the backend, which checks it with Google and returns the entitlement. */
     suspend fun verifyPurchase(productId: String, token: String, packageName: String): Entitlement {
         val body = json.encodeToString(VerifyPurchaseRequest.serializer(), VerifyPurchaseRequest(productId, token, packageName))
-        val e = json.decodeFromString(Entitlement.serializer(), call("POST", "/functions/v1/verify-purchase", body))
+        val e = json.decodeFromString(Entitlement.serializer(), call("POST", "/v1/purchases/verify", body))
         saveEntitlement(e)
         return e
     }
@@ -168,7 +168,7 @@ class AccountRepository(context: Context, private val scope: CoroutineScope) {
         if (exp - 60 > System.currentTimeMillis() / 1000) return s.access_token
         val fresh = runCatching {
             json.decodeFromString(Session.serializer(),
-                raw("POST", "/auth/v1/token?grant_type=refresh_token", """{"refresh_token":${JsonPrimitive(s.refresh_token)}}""", null))
+                raw("POST", "/v1/auth/refresh", """{"refresh_token":${JsonPrimitive(s.refresh_token)}}""", null))
         }.getOrElse { e ->
             if (e is BackendException && e.code in 400..499) { clearLocal(); throw BackendException("Your sign-in expired. Sign in again.", 401) }
             throw e
@@ -182,8 +182,7 @@ class AccountRepository(context: Context, private val scope: CoroutineScope) {
 
     private suspend fun raw(method: String, path: String, body: String?, bearer: String?): String = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(base + path)
-            .header("apikey", anonKey)
-            .header("Authorization", "Bearer ${bearer ?: anonKey}")
+            .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
             .method(method, body?.toRequestBody(jsonType))
             .build()
         http.newCall(req).execute().use { r ->
@@ -195,11 +194,19 @@ class AccountRepository(context: Context, private val scope: CoroutineScope) {
 
     private fun errorMessage(code: Int, body: String): String {
         val o = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
-        val detail = listOf("error_description", "msg", "message", "error").firstNotNullOfOrNull { (o?.get(it) as? JsonPrimitive)?.contentOrNull }
-        return when (detail) {
+        return when (val error = (o?.get("error") as? JsonPrimitive)?.contentOrNull) {
+            "invalid_email" -> "That email address doesn't look right."
+            "rate_limited" -> "Too many requests. Wait a minute and try again."
+            "email_failed" -> "The server could not send the email. Try again later."
+            "invalid_code" -> "That code is wrong."
+            "code_expired" -> "That code has expired. Ask for a new one."
+            "too_many_attempts" -> "Too many wrong codes. Ask for a new one."
             "token_owned_by_another_account" -> "This purchase is already linked to another EngiLoop account."
             "purchase_not_found" -> "Google did not find this purchase."
-            else -> detail ?: "Server error $code"
+            "play_not_configured" -> "The server can't check purchases yet. Try again later."
+            "unauthorized", "invalid_refresh_token" -> "Your sign-in expired. Sign in again."
+            null -> "Server error $code"
+            else -> "Server error: $error"
         }
     }
 

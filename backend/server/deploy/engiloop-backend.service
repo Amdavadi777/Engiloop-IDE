@@ -1,0 +1,35 @@
+# systemd unit for running the backend without Docker.
+# Install: see backend/README.md ("Without Docker").
+[Unit]
+Description=EngiLoop backend
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=engiloop
+Group=engiloop
+WorkingDirectory=/opt/engiloop/backend/server
+EnvironmentFile=/etc/engiloop/backend.env
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=TRUST_PROXY=true
+ExecStart=/usr/bin/node src/main.ts
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadOnlyPaths=/opt/engiloop /etc/engiloop
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your EngiLoop account</title>
+<link rel="stylesheet" href="/delete-account.css">
+<script src="/delete-account.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Delete your EngiLoop account</h1>
+  <p>This deletes your EngiLoop account, your plan record and your sign-in sessions from our server. Projects on your phone are not touched, because they never leave it.</p>
+  <p><strong>Deleting the account does not cancel a Google Play subscription.</strong> Cancel it first in Google Play → Payments and subscriptions → Subscriptions, or it keeps renewing.</p>
+  <p>You can also delete the account inside the app: More → Account and plan → Delete account.</p>
+
+  <section id="step-email">
+    <label for="email">Your account email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <button id="send" type="button">Email me a code</button>
+  </section>
+
+  <section id="step-code" hidden>
+    <label for="code">6-digit code from the email</label>
+    <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+    <button id="delete" type="button" class="danger">Delete my account</button>
+  </section>
+
+  <p id="status" role="status"></p>
+</main>
+</body>
+</html>
