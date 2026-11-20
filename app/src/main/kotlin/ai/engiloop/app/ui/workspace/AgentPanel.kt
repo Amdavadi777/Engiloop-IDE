@@ -43,6 +43,10 @@ fun AgentPanel(modifier: Modifier = Modifier, vm: AgentViewModel = viewModel()) 
         when (val s = engine) {
             is EngineState.Running -> RunningAgent(s, ui, vm)
             EngineState.Starting -> Text("Starting the OpenCode engine…")
+            is EngineState.Provisioning -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("First run: installing git and ripgrep into the Linux userland. This happens once.")
+                Text(s.lastLine, style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             EngineState.NotInstalled -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("The engine is not running. If the runtime is installed, start it here.")
                 Button(onClick = vm::startEngine) { Text("Start engine") }

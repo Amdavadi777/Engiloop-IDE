@@ -2,6 +2,7 @@ package ai.engiloop.core
 
 import ai.engiloop.core.engine.EngineEvent
 import ai.engiloop.core.engine.EngineLaunchSpec
+import ai.engiloop.core.engine.Provisioning
 import ai.engiloop.core.engine.SseEvent
 import ai.engiloop.core.engine.SseParser
 import kotlin.test.Test
@@ -37,5 +38,14 @@ class EngineTest {
         assertTrue(cmd.containsAll(listOf("/opt/opencode/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "4567")))
         assertEquals("/lib/libproot-loader.so", spec.environment()["PROOT_LOADER"])
         assertEquals("http://127.0.0.1:4567", spec.baseUrl)
+    }
+
+    @Test fun `provisioning runs bash in the guest and records a marker`() {
+        val spec = EngineLaunchSpec("/lib", "/rootfs", "/engine", "/projects", "/home", "/tmp", 1, "p")
+        val cmd = spec.provisionCommand()
+        assertEquals(listOf("/bin/bash", "-c"), cmd.takeLast(3).take(2))
+        assertTrue("apt-get install" in cmd.last())
+        assertTrue(Provisioning.MARKER in cmd.last())
+        assertEquals("8.8.4.4 1.0.0.1", spec.environment(listOf("8.8.4.4", "1.0.0.1"))["ENGILOOP_NAMESERVERS"])
     }
 }

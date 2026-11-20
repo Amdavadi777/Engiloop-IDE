@@ -6,7 +6,7 @@ No phase starts while the previous one has a critical issue open.
 | Phase | Goal | Exit criteria | Status |
 |---|---|---|---|
 | 0–1 | Study OpenCode, license, architecture, Android constraints | `docs/PHASE0_FINDINGS.md`, foundation app compiles | **This PR** |
-| 2 | Android ARM64 runtime proof of concept | Alpine userland image built and pinned; proot launcher built from source with NDK | Next |
+| 2 | Android ARM64 runtime proof of concept | Ubuntu 24.04 base + glibc engine pinned from official sources; first-run provisioning; proot launcher bundled | Code done, needs device run |
 | 3 | Real OpenCode engine on physical hardware | Checklist in findings §8 passes on 6 GB and 8 GB devices; numbers recorded | |
 | 4 | Lightweight APK and runtime installer | APK under 15 MB; resume/pause/cancel/retry tested with network loss; storage dashboard | Skeleton done |
 | 5 | Accounts and local project management | Create, open, import ZIP, clone, rename, archive, delete with confirmation; Room schema | |
@@ -23,7 +23,7 @@ No phase starts while the previous one has a critical issue open.
 ## Decisions taken in phase 0
 
 * **Target OpenCode v2** (`@opencode/cli` 2.3.x), pinned in the runtime manifest.
-* **Runtime: proot + Alpine + official musl engine binary.** Reasons in findings §5.
+* **Runtime: proot + Ubuntu 24.04 base + official glibc engine binary** (phase 2 replaced Alpine, see findings §9).
 * **EngiLoop is a client of `opencode serve`.** No agent logic is re-implemented in Kotlin.
 * **Stack:** Kotlin, Compose, Material 3, WorkManager, DataStore, OkHttp. Room is added in phase 5 when there is
   relational data. No DI framework until the app outgrows a small manual container.
@@ -31,8 +31,7 @@ No phase starts while the previous one has a critical issue open.
 
 ## Open questions for the product owner
 
-1. Where should runtime downloads be hosted (npm for the engine works today; the userland image needs a host such as
-   GitHub Releases or a CDN)?
+1. ~~Where to host runtime downloads?~~ Not needed: the engine comes from npm and Ubuntu from cdimage.ubuntu.com.
 2. ~~Which physical devices are available?~~ Answered 2026-11-20: a Samsung Galaxy Tab S9 is available for testing, but the
    product must not be tuned for it. The target is the broad range of Android phones in the spec's tiers, so phase 3 still
    needs at least one 6 GB and one 8 GB phone from another manufacturer (borrowed devices or a cloud device farm such

@@ -34,7 +34,7 @@ fun WelcomeScreen(onContinue: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "First we check this device, then download the engine (about 120 MB plus a small Linux userland). " +
+                "First we check this device, then download the engine (about 120 MB) and a small Ubuntu Linux userland (about 30 MB). " +
                     "AI models are provided by third parties with their own terms and limits.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

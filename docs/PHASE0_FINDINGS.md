@@ -152,3 +152,19 @@ Option C details:
 5. Repeat on a 6 GB device, an 8 GB device, and one 16 KB page device if available.
 
 Only after this passes should phases 4 and later build on it (spec 28: runtime first, then the IDE).
+
+## 9. Update for phase 2 (2026-11-20): Ubuntu instead of Alpine
+
+Phase 2 switched the userland from Alpine to **Ubuntu 24.04 base (ARM64)**, the same choice as
+[OpenCode Pocket](https://github.com/evilqin/opencode-pocket), an open-source app that runs OpenCode locally on
+Android with Termux's proot and Ubuntu (distributed outside Google Play). The two "OpenCode" apps on Google Play are
+remote clients that need a computer or server, so they are not a model for a local engine.
+
+* Rootfs: `ubuntu-base-24.04.5-base-arm64.tar.gz` straight from `cdimage.ubuntu.com`, 29.9 MB download, 100.8 MB
+  unpacked, SHA-256 from Ubuntu's `SHA256SUMS`. No self-hosting needed.
+* Engine: the glibc build `@opencode/cli-linux-arm64` 2.3.2 (no `libstdc++` gap; Ubuntu ships glibc and libstdc++).
+* First start runs a one-time provisioning step inside proot: writes `/etc/resolv.conf` from Android's current DNS
+  servers, configures apt to work under proot's fake root, and installs `git`, `ripgrep`, `ca-certificates`,
+  `openssh-client` with apt, which verifies Ubuntu's signatures. About 15–25 MB more download.
+* Verified here: both archives match their pinned hashes and extract correctly with EngiLoop's own extractor
+  (symlinks and hard links included). Running them still needs a device.

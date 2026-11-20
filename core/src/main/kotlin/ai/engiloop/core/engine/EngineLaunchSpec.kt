@@ -1,16 +1,14 @@
 package ai.engiloop.core.engine
 
 /**
- * Builds the command line that starts the official OpenCode server inside an isolated
- * Linux userland on Android.
+ * Builds proot command lines that run programs inside the on-device Ubuntu userland.
  *
  * Why proot: since Android 10, apps targeting API 29+ may not execve() files they wrote
  * to their own data directory (W^X). proot and its loader are shipped inside the APK as
  * `lib*.so` files in nativeLibraryDir, which is executable. proot intercepts every exec
- * the engine makes (shell, git, ripgrep) and runs it through the loader, which maps the
- * downloaded binary instead of exec'ing it. This is the approach the Termux Play build
- * and other Play-distributed Linux environments rely on, but it still has to be proven
- * on physical hardware for this engine (see docs/PHASE0_FINDINGS.md).
+ * the guest makes (shell, git, ripgrep) and runs it through the loader, which maps the
+ * downloaded binary instead of exec'ing it. OpenCode Pocket uses the same Ubuntu + proot
+ * arrangement outside Play; it still has to be proven for EngiLoop on physical hardware.
  */
 data class EngineLaunchSpec(
     val nativeLibraryDir: String,
@@ -25,7 +23,8 @@ data class EngineLaunchSpec(
     val prootBinary get() = "$nativeLibraryDir/libproot.so"
     val prootLoader get() = "$nativeLibraryDir/libproot-loader.so"
 
-    fun command(): List<String> = listOf(
+    /** Runs [guestArgs] inside the userland with the standard binds. */
+    fun guest(guestArgs: List<String>, workdir: String = GUEST_WORKSPACE): List<String> = listOf(
         prootBinary,
         "--kill-on-exit",
         "--link2symlink", // Android app storage forbids hard links; emulate them
@@ -37,25 +36,31 @@ data class EngineLaunchSpec(
         "-b", "$engineDir:$GUEST_ENGINE_DIR",
         "-b", "$projectsDir:$GUEST_WORKSPACE",
         "-b", "$homeDir:$GUEST_HOME",
-        "-w", GUEST_WORKSPACE,
-        "$GUEST_ENGINE_DIR/bin/opencode",
-        "serve",
-        "--hostname", HOST,
-        "--port", port.toString(),
+        "-w", workdir,
+    ) + guestArgs
+
+    /** Starts the official OpenCode server, reachable only from this device. */
+    fun command(): List<String> = guest(
+        listOf("$GUEST_ENGINE_DIR/bin/opencode", "serve", "--hostname", HOST, "--port", port.toString()),
     )
 
-    fun environment(): Map<String, String> = mapOf(
+    /** One-time setup of the fresh userland (DNS, apt under proot, git, ripgrep). */
+    fun provisionCommand(): List<String> = guest(listOf("/bin/bash", "-c", Provisioning.SCRIPT), workdir = "/")
+
+    fun environment(nameservers: List<String> = emptyList()): Map<String, String> = mapOf(
         "PROOT_LOADER" to prootLoader,
         "PROOT_TMP_DIR" to prootTmpDir,
         "HOME" to GUEST_HOME,
         "PATH" to "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "LANG" to "C.UTF-8",
         "TERM" to "xterm-256color",
+        "DEBIAN_FRONTEND" to "noninteractive",
+        "ENGILOOP_NAMESERVERS" to nameservers.joinToString(" "),
         // The engine requires this password for every API call (HTTP basic auth, user "opencode").
         "OPENCODE_PASSWORD" to password,
     )
 
-    /** Removes variables Android sets for the app process that would confuse a glibc/musl guest. */
+    /** Variables Android sets for the app process that would confuse a glibc guest. */
     fun environmentToRemove(): List<String> = listOf("LD_PRELOAD", "LD_LIBRARY_PATH")
 
     val baseUrl get() = "http://$HOST:$port"
@@ -66,4 +71,32 @@ data class EngineLaunchSpec(
         const val GUEST_WORKSPACE = "/workspace"
         const val GUEST_HOME = "/root"
     }
+}
+
+object Provisioning {
+    /** Present inside the rootfs once [SCRIPT] has finished successfully. */
+    const val MARKER = "var/lib/engiloop/provisioned"
+
+    /** Fallback DNS when Android reports none (e.g. a VPN hides them). */
+    val FALLBACK_NAMESERVERS = listOf("1.1.1.1", "8.8.8.8")
+
+    /**
+     * Android has no /etc/resolv.conf, and apt drops privileges to `_apt`, which fails
+     * under proot's fake root. Packages come from Ubuntu's archive and are verified by
+     * apt against Ubuntu's signing keys already present in the base image.
+     */
+    val SCRIPT = """
+        set -eu
+        : > /etc/resolv.conf
+        for ns in ${'$'}{ENGILOOP_NAMESERVERS:-1.1.1.1 8.8.8.8}; do echo "nameserver ${'$'}ns" >> /etc/resolv.conf; done
+        grep -q localhost /etc/hosts 2>/dev/null || printf '127.0.0.1 localhost\n::1 localhost\n' > /etc/hosts
+        echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/01-engiloop-proot
+        echo 'Dpkg::Use-Pty "0";' >> /etc/apt/apt.conf.d/01-engiloop-proot
+        apt-get update
+        apt-get install -y --no-install-recommends ca-certificates git ripgrep openssh-client less
+        apt-get clean
+        mkdir -p /var/lib/engiloop
+        date -u +%FT%TZ > /$MARKER
+        echo ENGILOOP_PROVISIONED
+    """.trimIndent()
 }

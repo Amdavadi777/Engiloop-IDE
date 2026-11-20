@@ -19,11 +19,25 @@ class RuntimeTest {
     @Test fun `sha256 of known input`() =
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Sha256.of("abc".byteInputStream()))
 
-    @Test fun `default manifest pins the engine and refuses the unbuilt rootfs`() {
-        val m = DefaultManifest.load()
-        val problems = ManifestValidator.problems(m)
-        assertTrue(problems.none { it.startsWith("opencode:") }, problems.toString())
-        assertTrue(problems.any { it.startsWith("rootfs:") && "SHA-256" in it })
+    @Test fun `default manifest is fully pinned`() {
+        val problems = ManifestValidator.problems(DefaultManifest.load())
+        assertTrue(problems.isEmpty(), problems.toString())
+    }
+
+    /** Optional: ENGILOOP_REAL_ROOTFS_TGZ points at the Ubuntu base tarball. */
+    @Test fun `real ubuntu base matches manifest and extracts with links`() {
+        val path = System.getenv("ENGILOOP_REAL_ROOTFS_TGZ") ?: return
+        val c = DefaultManifest.load().components.single { it.id == "rootfs" }
+        val file = File(path)
+        assertEquals(c.sizeBytes, file.length())
+        assertTrue(Sha256.matches(file, c.sha256!!))
+        val dest = Files.createTempDirectory("rootfs").toFile()
+        file.inputStream().use { TarExtractor(DirectorySink(dest)).extractTarGz(it) }
+        assertTrue(File(dest, "usr/bin/bash").canExecute())
+        assertTrue(File(dest, "usr/bin/apt-get").canExecute())
+        assertTrue(Files.isSymbolicLink(File(dest, "bin").toPath()))
+        assertTrue(File(dest, "usr/bin/perl5.38.2").canExecute(), "hard link copied")
+        dest.deleteRecursively()
     }
 
     @Test fun `resume planning`() {
