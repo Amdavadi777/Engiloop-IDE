@@ -68,7 +68,7 @@ class EngineController(
             )
             val started = runCatching {
                 ProcessBuilder(spec.command()).redirectErrorStream(true).apply {
-                    environment().apply { spec.environmentToRemove().forEach(::remove); putAll(spec.environment()) }
+                    environment().apply { spec.environmentToRemove().forEach { remove(it) }; putAll(spec.environment()) }
                 }.start()
             }.getOrElse {
                 fail(null, "Could not start the runtime launcher: ${it.message}")
