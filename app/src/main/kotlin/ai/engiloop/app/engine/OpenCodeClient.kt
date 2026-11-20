@@ -78,8 +78,8 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
     suspend fun prompt(sessionId: String, text: String): JsonObject =
         post(OpenCodeApi.prompt(sessionId), PromptRequest(text), PromptRequest.serializer(), JsonObject.serializer())
 
-    suspend fun messages(sessionId: String): List<JsonElement> =
-        get(OpenCodeApi.messages(sessionId) + "?limit=200&order=asc", DataEnvelope.serializer(ListSerializer(JsonElement.serializer()))).data
+    suspend fun messages(sessionId: String, limit: Int = 200): List<JsonElement> =
+        get(OpenCodeApi.messages(sessionId) + "?limit=$limit&order=asc", DataEnvelope.serializer(ListSerializer(JsonElement.serializer()))).data
 
     suspend fun agents(): List<AgentInfo> = get(OpenCodeApi.AGENTS, DataEnvelope.serializer(ListSerializer(AgentInfo.serializer()))).data
 

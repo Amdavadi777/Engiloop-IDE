@@ -21,6 +21,12 @@ class AppPreferences(private val context: Context) {
     private val mode = stringPreferencesKey("performance_mode")
     private val currentProject = longPreferencesKey("current_project")
     private val model = stringPreferencesKey("default_model")
+    private val askCommands = booleanPreferencesKey("ask_before_commands")
+
+    /** Safe mode: the agent asks before shell commands, .env reads and files outside the project. On by default. */
+    val askBeforeCommands: Flow<Boolean> = context.dataStore.data.map { it[askCommands] ?: true }
+    suspend fun setAskBeforeCommands(on: Boolean) = context.dataStore.edit { it[askCommands] = on }
+    suspend fun setPerformanceMode(m: PerformanceMode) = context.dataStore.edit { it[mode] = m.name }
 
     /** The model new sessions use, as "provider/model". Null lets the engine pick its default. */
     val defaultModel: Flow<String?> = context.dataStore.data.map { it[model] }
