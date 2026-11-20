@@ -111,7 +111,7 @@ Option C details:
 
 * APK ships `libproot.so`, `libproot-loader.so`, `libtalloc.so` (~1 MB total).
 * First launch downloads a pinned Alpine aarch64 userland with `bash`, `git`, `ripgrep`, `libstdc++`
-  (estimated 30–40 MB, to be built and hashed in CI) and the official engine tarball (120 MB).
+  (estimated 30–40 MB, to be built and hashed locally) and the official engine tarball (120 MB).
 * Launch: `proot -r rootfs -b engine:/opt/opencode -b projects:/workspace … /opt/opencode/bin/opencode serve`
   (see `core/src/main/kotlin/ai/engiloop/core/engine/EngineLaunchSpec.kt`).
 * Cost: proot uses `ptrace`, so syscall-heavy work (git on large repos, `npm install`) is slower than native. The
@@ -133,7 +133,7 @@ Option C details:
 ## 7. Not verified yet (honest list)
 
 * The engine has **not** been run on Android. In this cloud machine I could not execute the downloaded binary or
-  reach Google's Android SDK servers, so the APK is compiled by GitHub Actions, not here.
+  reach Google's Android SDK servers, so the APK has to be compiled on a machine with the Android SDK (Android Studio), not here.
 * The Alpine userland component is not built yet; its manifest entry has no hash, and the installer refuses it on
   purpose. Until it exists, setup stops with a clear message.
 * `scripts/fetch-proot.sh` uses Termux's prebuilt proot and talloc. It is a proof-of-concept path and must be
@@ -143,7 +143,7 @@ Option C details:
 
 ## 8. Phase 2 proof-of-concept checklist (needs a physical ARM64 phone)
 
-1. Build the Alpine userland image in CI (`apk add bash git ripgrep libstdc++ ca-certificates`), publish it, pin its
+1. Build the Alpine userland image locally (`apk add bash git ripgrep libstdc++ ca-certificates`), publish it, pin its
    SHA-256 in `default-manifest.json`.
 2. Install the debug APK, run setup, start the engine.
 3. Pass: `GET /api/info` answers; a session is created; with a free model (for example OpenCode Zen or a BYOK key)

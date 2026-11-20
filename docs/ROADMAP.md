@@ -5,7 +5,7 @@ No phase starts while the previous one has a critical issue open.
 
 | Phase | Goal | Exit criteria | Status |
 |---|---|---|---|
-| 0–1 | Study OpenCode, license, architecture, Android constraints | `docs/PHASE0_FINDINGS.md`, foundation app compiles in CI | **This PR** |
+| 0–1 | Study OpenCode, license, architecture, Android constraints | `docs/PHASE0_FINDINGS.md`, foundation app compiles | **This PR** |
 | 2 | Android ARM64 runtime proof of concept | Alpine userland image built and pinned; proot launcher built from source with NDK | Next |
 | 3 | Real OpenCode engine on physical hardware | Checklist in findings §8 passes on 6 GB and 8 GB devices; numbers recorded | |
 | 4 | Lightweight APK and runtime installer | APK under 15 MB; resume/pause/cancel/retry tested with network loss; storage dashboard | Skeleton done |
