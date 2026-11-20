@@ -102,6 +102,7 @@ class ExtensionsViewModel(app: Application) : AndroidViewModel(app) {
             "Remote servers need an https:// URL (plain http is only allowed for this device)."
         } else require(spec.command.isNotEmpty()) { "Enter the command that starts the server." }
         var config = readConfig()
+        if (previousName == null) ai.engiloop.app.billing.PlanGate.mcpServers(OpenCodeConfig.servers(config).size, c.account.tier.value)
         if (previousName != null && previousName != spec.name) config = OpenCodeConfig.withoutServer(config, previousName)
         config = OpenCodeConfig.withServer(config, spec)
         writeConfig(config)
@@ -149,6 +150,7 @@ class ExtensionsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addPlugin(spec: String) = work("Adding $spec") {
         require(OpenCodeConfig.validPackage(spec.trim())) { "Enter an npm package name, optionally with @version." }
+        ai.engiloop.app.billing.PlanGate.plugins(c.account.tier.value)
         writeConfig(OpenCodeConfig.withPlugin(readConfig(), spec.trim()))
         _state.update { it.copy(restartNeeded = true) }
         "Added $spec. Restart the engine to load it."

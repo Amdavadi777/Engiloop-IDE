@@ -38,9 +38,11 @@ class ProjectsViewModel(app: Application) : AndroidViewModel(app) {
     fun guestPathOf(p: ProjectEntity) = repo.guestPathOf(p)
 
     fun open(p: ProjectEntity) = viewModelScope.launch { repo.markOpened(p); c.preferences.setCurrentProject(p.id) }
-    fun create(name: String) = run("Creating…") { open(repo.create(name)) }
-    fun importZip(uri: Uri, name: String) = run("Importing ZIP…") { open(repo.importZip(uri, name)) }
-    fun clone(url: String) = run("Cloning…") { open(repo.clone(url)) }
+    fun create(name: String) = run("Creating…") { checkPlan(); open(repo.create(name)) }
+    fun importZip(uri: Uri, name: String) = run("Importing ZIP…") { checkPlan(); open(repo.importZip(uri, name)) }
+    fun clone(url: String) = run("Cloning…") { checkPlan(); open(repo.clone(url)) }
+
+    private fun checkPlan() = ai.engiloop.app.billing.PlanGate.projects(active.value.size + archived.value.size, c.account.tier.value)
     fun rename(p: ProjectEntity, name: String) = run(null) { repo.rename(p, name) }
     fun setArchived(p: ProjectEntity, archived: Boolean) = run(null) {
         repo.setArchived(p, archived)

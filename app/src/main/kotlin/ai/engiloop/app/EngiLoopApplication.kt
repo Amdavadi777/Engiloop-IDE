@@ -30,6 +30,8 @@ class AppContainer(app: Application) {
     val engine = EngineController(app, paths, scope)
     val database = EngiLoopDatabase.create(app)
     val projects = ProjectRepository(app, paths, database.projects(), engine)
+    val account = ai.engiloop.app.account.AccountRepository(app, scope)
+    val billing = ai.engiloop.app.billing.BillingRepository(app, account, scope).also { it.start() }
 }
 
 val android.content.Context.container: AppContainer
