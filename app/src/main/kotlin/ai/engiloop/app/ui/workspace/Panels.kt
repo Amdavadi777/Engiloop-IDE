@@ -26,13 +26,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +56,25 @@ fun NotBuiltYet(feature: String, phase: Int, note: String? = null) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorPanel(modifier: Modifier = Modifier) {
+fun EditorPanel(modifier: Modifier = Modifier, ws: WorkspaceViewModel = viewModel()) {
+    val tabs by ws.tabs.collectAsState()
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PanelTitle("Editor")
-        NotBuiltYet("The code editor", 8, "Sora Editor, CodeMirror 6 and Monaco are being compared on real devices first.")
+        if (tabs.open.isNotEmpty()) {
+            PrimaryScrollableTabRow(selectedTabIndex = tabs.open.indexOf(tabs.active).coerceAtLeast(0), edgePadding = 0.dp) {
+                tabs.open.forEach { f ->
+                    Tab(selected = f == tabs.active, onClick = { ws.activate(f) }, text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(f.name, maxLines = 1)
+                            IconButton(onClick = { ws.close(f) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Outlined.Close, "Close ${f.name}", Modifier.size(14.dp)) }
+                        }
+                    })
+                }
+            }
+        }
+        NotBuiltYet("The code editor", 8, "Files you open from the explorer appear as tabs here.")
     }
 }
 
@@ -146,22 +162,19 @@ fun TerminalPanel(modifier: Modifier = Modifier) {
     }
 }
 
-private val bottomTabs = listOf("Terminal", "Problems", "Output", "Logs", "Build", "Git")
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BottomPanel(modifier: Modifier = Modifier) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+fun BottomPanel(modifier: Modifier = Modifier, tab: BottomTab, onSelect: (BottomTab) -> Unit) {
     Column(modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            bottomTabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            BottomTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { onSelect(t) }, text = { Text(t.label) }) }
         }
         Column(Modifier.padding(12.dp)) {
-            when (bottomTabs[tab]) {
-                "Terminal" -> NotBuiltYet("The terminal", 11)
-                "Git" -> NotBuiltYet("Git changes", 11)
-                "Build" -> NotBuiltYet("Build results", 11)
-                else -> NotBuiltYet(bottomTabs[tab], 7)
+            when (tab) {
+                BottomTab.TERMINAL -> NotBuiltYet("The terminal", 11)
+                BottomTab.GIT -> NotBuiltYet("Git changes", 11)
+                BottomTab.BUILD -> NotBuiltYet("Build results", 11)
+                else -> NotBuiltYet(tab.label, 7)
             }
         }
     }

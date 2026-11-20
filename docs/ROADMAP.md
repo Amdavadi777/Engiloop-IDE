@@ -10,7 +10,7 @@ No phase starts while the previous one has a critical issue open.
 | 3 | Real OpenCode engine on physical hardware | Checklist in findings §8 passes on 6 GB and 8 GB devices; numbers recorded | Diagnostics tool done, device runs pending |
 | 4 | Lightweight APK and runtime installer | Storage dashboard, cache cleanup, runtime update and removal (projects kept), free-space check before download | Code done, needs device run |
 | 5 | Local project management | Create, open, import ZIP (zip-slip and size limits), clone over HTTPS, rename, archive, delete with confirmation; Room schema v1; lazy file tree. Accounts move to phase 12 with the backend | Code done |
-| 6 | Three-panel IDE interface | Phone, tablet portrait/landscape, foldable; resizable/collapsible panels; keyboard aware | Shell done |
+| 6 | Three-panel IDE interface | Shared workspace state across rotation/folding; phone panes, tablet 3 panels, foldable 2-panel default; resizable and collapsible panels; top bar new session/terminal/overflow; Ctrl shortcuts; editor tabs | Code done, needs device check |
 | 7 | Real OpenCode sessions and events | Message rendering, tool-call cards, permission approval, revert/checkpoints, multiple sessions | Minimal wiring done |
 | 8 | Code editor | Pick editor by on-device benchmark (Sora Editor vs CodeMirror 6 in WebView vs Monaco); tabs, search, diff | |
 | 9 | Model hub and providers | Live provider/model lists from `/api/provider` and `/api/model`, key and OAuth flows via `/api/integration` | |
