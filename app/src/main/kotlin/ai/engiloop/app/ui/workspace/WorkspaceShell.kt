@@ -3,6 +3,7 @@ package ai.engiloop.app.ui.workspace
 import ai.engiloop.app.container
 import ai.engiloop.app.diagnostics.DiagnosticsScreen
 import ai.engiloop.app.ui.storage.StorageScreen
+import ai.engiloop.app.ui.models.ModelHubScreen
 import ai.engiloop.app.ui.projects.ProjectsScreen
 import ai.engiloop.app.ui.projects.ProjectsViewModel
 import androidx.compose.foundation.clickable
@@ -96,10 +97,15 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     var storage by rememberSaveable { mutableStateOf(false) }
     var projectsOpen by rememberSaveable { mutableStateOf(false) }
+    var modelsOpen by rememberSaveable { mutableStateOf(false) }
     val projectsVm: ProjectsViewModel = viewModel()
     val project by projectsVm.current.collectAsState()
     if (projectsOpen) {
         Box(Modifier.safeDrawingPadding()) { ProjectsScreen(onClose = { projectsOpen = false }, vm = projectsVm) }
+        return
+    }
+    if (modelsOpen) {
+        Box(Modifier.safeDrawingPadding()) { ModelHubScreen(onClose = { modelsOpen = false }) }
         return
     }
     if (diagnostics) {
@@ -134,6 +140,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                         IconButton(onClick = { overflow = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                         DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                             DropdownMenuItem(text = { Text("Projects") }, onClick = { overflow = false; projectsOpen = true })
+                            DropdownMenuItem(text = { Text("Models and providers") }, onClick = { overflow = false; modelsOpen = true })
                             DropdownMenuItem(text = { Text("Storage") }, onClick = { overflow = false; storage = true })
                             DropdownMenuItem(text = { Text("Device diagnostics") }, onClick = { overflow = false; diagnostics = true })
                         }

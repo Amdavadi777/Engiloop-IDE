@@ -24,6 +24,20 @@ object OpenCodeApi {
     const val FS_LIST = "/api/fs/list"
     const val VCS_STATUS = "/api/vcs/status"
     const val VCS_DIFF = "/api/vcs/diff"
+    const val INTEGRATIONS = "/api/integration"
+    const val CREDENTIALS = "/api/credential"
+
+    fun connectKey(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/key"
+    fun connectExternal(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/external"
+    fun connectOAuth(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/oauth"
+    fun oauthAttempt(integrationId: String, attemptId: String) = connectOAuth(integrationId) + "/" + seg(attemptId)
+    fun connectCommand(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/command"
+    fun commandAttempt(integrationId: String, attemptId: String) = connectCommand(integrationId) + "/" + seg(attemptId)
+    fun credential(id: String) = "/api/credential/${seg(id)}"
+    fun sessionModel(sessionId: String) = "/api/session/$sessionId/model"
+
+    /** Integration ids can be URLs (well-known sources), so path segments are encoded. */
+    fun seg(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     /** Query string that scopes a request to a project folder inside the guest. */
     fun locationQuery(guestDirectory: String) =

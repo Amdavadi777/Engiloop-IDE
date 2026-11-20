@@ -92,6 +92,8 @@ private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentView
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("OpenCode ${s.version} on this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text("Model: ${ui.model ?: "engine default"}. Change it under More > Models and providers.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (ui.modes.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ui.modes.forEach { (id, label) -> FilterChip(selected = ui.mode == id, onClick = { vm.setMode(id) }, label = { Text(label) }) }

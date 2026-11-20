@@ -8,6 +8,16 @@ import ai.engiloop.core.engine.RevertStageRequest
 import ai.engiloop.core.engine.DataEnvelope
 import ai.engiloop.core.engine.EngineEvent
 import ai.engiloop.core.engine.FileDiffInfo
+import ai.engiloop.core.engine.ModelRef
+import ai.engiloop.core.models.AuthAttempt
+import ai.engiloop.core.models.AuthAttemptStatus
+import ai.engiloop.core.models.CredentialSummary
+import ai.engiloop.core.models.KeyConnectRequest
+import ai.engiloop.core.models.MethodConnectRequest
+import ai.engiloop.core.models.ModelInfo
+import ai.engiloop.core.models.OAuthCompleteRequest
+import ai.engiloop.core.models.ProviderInfo
+import ai.engiloop.core.models.SwitchModelRequest
 import ai.engiloop.core.engine.OpenCodeApi
 import ai.engiloop.core.engine.PromptRequest
 import ai.engiloop.core.engine.ServerInfo
@@ -82,6 +92,41 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
         OpenCodeApi.VCS_DIFF + "?mode=working&" + OpenCodeApi.locationQuery(guestDirectory),
         DataEnvelope.serializer(ListSerializer(FileDiffInfo.serializer())),
     ).data
+
+    // Model hub (spec 12). Lists come straight from the engine, never from a hard-coded catalog.
+    suspend fun providers(): List<ProviderInfo> =
+        get(OpenCodeApi.PROVIDERS, DataEnvelope.serializer(ListSerializer(ProviderInfo.serializer()))).data
+    suspend fun models(): List<ModelInfo> =
+        get(OpenCodeApi.MODELS, DataEnvelope.serializer(ListSerializer(ModelInfo.serializer()))).data
+    suspend fun integrations(): List<JsonElement> =
+        get(OpenCodeApi.INTEGRATIONS, DataEnvelope.serializer(ListSerializer(JsonElement.serializer()))).data
+    suspend fun credentials(): List<CredentialSummary> =
+        get(OpenCodeApi.CREDENTIALS, DataEnvelope.serializer(ListSerializer(CredentialSummary.serializer()))).data
+
+    suspend fun connectKey(integrationId: String, request: KeyConnectRequest) =
+        send("POST", OpenCodeApi.connectKey(integrationId), json.encodeToString(KeyConnectRequest.serializer(), request))
+    suspend fun connectExternal(integrationId: String, request: MethodConnectRequest) =
+        send("POST", OpenCodeApi.connectExternal(integrationId), json.encodeToString(MethodConnectRequest.serializer(), request))
+    suspend fun startOAuth(integrationId: String, request: MethodConnectRequest): AuthAttempt = post(
+        OpenCodeApi.connectOAuth(integrationId), request, MethodConnectRequest.serializer(), DataEnvelope.serializer(AuthAttempt.serializer()),
+    ).data
+    suspend fun oauthStatus(integrationId: String, attemptId: String): AuthAttemptStatus =
+        get(OpenCodeApi.oauthAttempt(integrationId, attemptId), DataEnvelope.serializer(AuthAttemptStatus.serializer())).data
+    suspend fun completeOAuth(integrationId: String, attemptId: String, code: String?) = send(
+        "POST", OpenCodeApi.oauthAttempt(integrationId, attemptId) + "/complete",
+        json.encodeToString(OAuthCompleteRequest.serializer(), OAuthCompleteRequest(code)),
+    )
+    suspend fun cancelOAuth(integrationId: String, attemptId: String) = send("DELETE", OpenCodeApi.oauthAttempt(integrationId, attemptId), null)
+    suspend fun startCommand(integrationId: String, request: MethodConnectRequest): AuthAttempt = post(
+        OpenCodeApi.connectCommand(integrationId), request, MethodConnectRequest.serializer(), DataEnvelope.serializer(AuthAttempt.serializer()),
+    ).data
+    suspend fun commandStatus(integrationId: String, attemptId: String): AuthAttemptStatus =
+        get(OpenCodeApi.commandAttempt(integrationId, attemptId), DataEnvelope.serializer(AuthAttemptStatus.serializer())).data
+    suspend fun activateCredential(credentialId: String) = send("POST", OpenCodeApi.credential(credentialId) + "/activate", "{}")
+    suspend fun removeCredential(credentialId: String) = send("DELETE", OpenCodeApi.credential(credentialId), null)
+
+    suspend fun switchModel(sessionId: String, model: ModelRef) =
+        send("POST", OpenCodeApi.sessionModel(sessionId), json.encodeToString(SwitchModelRequest.serializer(), SwitchModelRequest(model)))
 
     /** Live engine events. Unknown event types are passed through untouched, never invented. */
     fun events(): Flow<EngineEvent> = callbackFlow {
