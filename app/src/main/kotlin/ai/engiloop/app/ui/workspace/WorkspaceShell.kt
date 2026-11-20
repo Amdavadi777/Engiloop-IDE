@@ -6,6 +6,7 @@ import ai.engiloop.app.ui.storage.StorageScreen
 import ai.engiloop.app.ui.models.ModelHubScreen
 import ai.engiloop.app.ui.extensions.ExtensionsScreen
 import ai.engiloop.app.ui.account.AccountScreen
+import ai.engiloop.app.ui.settings.SettingsScreen
 import ai.engiloop.app.ui.projects.ProjectsScreen
 import ai.engiloop.app.ui.projects.ProjectsViewModel
 import androidx.compose.foundation.clickable
@@ -102,6 +103,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     var modelsOpen by rememberSaveable { mutableStateOf(false) }
     var extensionsOpen by rememberSaveable { mutableStateOf(false) }
     var accountOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val projectsVm: ProjectsViewModel = viewModel()
     val project by projectsVm.current.collectAsState()
     if (projectsOpen) {
@@ -118,6 +120,10 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     }
     if (accountOpen) {
         Box(Modifier.safeDrawingPadding()) { AccountScreen(onClose = { accountOpen = false }) }
+        return
+    }
+    if (settingsOpen) {
+        Box(Modifier.safeDrawingPadding()) { SettingsScreen(onClose = { settingsOpen = false }) }
         return
     }
     if (diagnostics) {
@@ -155,6 +161,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                             DropdownMenuItem(text = { Text("Models and providers") }, onClick = { overflow = false; modelsOpen = true })
                             DropdownMenuItem(text = { Text("MCP servers and plugins") }, onClick = { overflow = false; extensionsOpen = true })
                             DropdownMenuItem(text = { Text("Account and plan") }, onClick = { overflow = false; accountOpen = true })
+                            DropdownMenuItem(text = { Text("Settings") }, onClick = { overflow = false; settingsOpen = true })
                             DropdownMenuItem(text = { Text("Storage") }, onClick = { overflow = false; storage = true })
                             DropdownMenuItem(text = { Text("Device diagnostics") }, onClick = { overflow = false; diagnostics = true })
                         }

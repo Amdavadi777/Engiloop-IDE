@@ -1,5 +1,11 @@
 package ai.engiloop.app.engine
 
+import ai.engiloop.app.data.AppPreferences
+import ai.engiloop.core.editor.TextFiles
+import ai.engiloop.core.extensions.OpenCodeConfig
+import ai.engiloop.core.security.Redactor
+import ai.engiloop.core.security.SafeMode
+import kotlinx.coroutines.flow.first
 import ai.engiloop.app.runtime.RuntimePaths
 import ai.engiloop.core.chat.DefaultAgents
 import ai.engiloop.core.engine.EngineLaunchSpec
@@ -64,6 +70,7 @@ class EngineController(
             val spec = spec(port = ServerSocket(0).use { it.localPort }, password = secret)
             if (!File(rootfs, Provisioning.MARKER).exists() && !provision(spec)) return@launch
             installAgentModes()
+            applySafeMode()
             _state.value = EngineState.Starting
             val started = runCatching { processFor(spec, spec.command()) }.getOrElse {
                 fail(null, "Could not start the runtime launcher: ${it.message}")
@@ -88,6 +95,19 @@ class EngineController(
     )
 
     /** Writes EngiLoop's Ask/Debug/Review agent files; only these names are touched. */
+    /** Writes or removes EngiLoop's safe-mode permission rules in the engine's global config. */
+    private suspend fun applySafeMode() {
+        val on = AppPreferences(context).askBeforeCommands.first()
+        val file = File(paths.home, OpenCodeConfig.FILE)
+        try {
+            val config = OpenCodeConfig.parse(file.takeIf { it.isFile }?.readText())
+            val next = SafeMode.apply(config, on)
+            if (next != config) { file.parentFile?.mkdirs(); TextFiles.write(file, OpenCodeConfig.render(next)) }
+        } catch (e: Exception) {
+            synchronized(log) { log.addLast("[engiloop] Could not apply safe mode: ${e.message}") }
+        }
+    }
+
     private fun installAgentModes() {
         val dir = File(paths.home, DefaultAgents.DIR).apply { mkdirs() }
         DefaultAgents.files.forEach { (name, text) -> File(dir, name).writeText(text + "\n") }
@@ -187,7 +207,8 @@ class EngineController(
 
     private fun pumpLog(p: Process) {
         p.inputStream.bufferedReader().forEachLine { line ->
-            val safe = password?.let { line.replace(it, "••••") } ?: line // never keep the secret in logs
+            val masked = password?.let { line.replace(it, "••••") } ?: line // never keep the secret in logs
+            val safe = Redactor.redact(masked)
             synchronized(log) {
                 log.addLast(safe)
                 while (log.size > LOG_LINES) log.removeFirst()

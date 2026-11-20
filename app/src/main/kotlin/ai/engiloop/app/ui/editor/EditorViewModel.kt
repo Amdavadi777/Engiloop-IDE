@@ -60,7 +60,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (file == null) { _doc.value = EditorDoc.Empty; return }
         _doc.value = EditorDoc.Loading
         viewModelScope.launch {
-            _doc.value = when (val r = withContext(Dispatchers.IO) { TextFiles.read(file) }) {
+            _doc.value = when (val r = withContext(Dispatchers.IO) { TextFiles.read(file, getApplication<Application>().container.performance.value.editorMaxBytes) }) {
                 is OpenResult.Text -> { bom[file.path] = r.hadBom; EditorDoc.Text(file, r.text) }
                 is OpenResult.Binary -> EditorDoc.Problem(file, "${file.name} is not UTF-8 text, so it is not opened here to avoid corrupting it.")
                 is OpenResult.TooLarge -> EditorDoc.Problem(file, "${file.name} is ${r.bytes / 1024} KB. Files over ${r.limit / 1024 / 1024} MB are not opened, to keep the editor responsive.")

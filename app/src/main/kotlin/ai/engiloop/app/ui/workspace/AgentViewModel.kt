@@ -78,7 +78,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 client.events().collect { e ->
                     val active = _ui.value.activeSessionId ?: return@collect
-                    if (e.sessionId != null && e.sessionId != active) return@collect
+                    // Permission prompts can come from a sub-agent's own session; never hide them.
+                    val isPermission = e.type.startsWith("permission.")
+                    if (!isPermission && e.sessionId != null && e.sessionId != active) return@collect
                     _ui.update { it.copy(chat = ChatReducer.reduce(it.chat, e)) }
                 }
             }.onFailure { e -> _ui.update { it.copy(error = "Event stream closed: ${e.message}") } }
@@ -105,7 +107,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(activeSessionId = id, chat = ChatState()) }
         viewModelScope.launch {
             attempt {
-                val history = ChatReducer.fromHistory(client.messages(id))
+                val history = ChatReducer.fromHistory(client.messages(id, (getApplication<Application>() as EngiLoopApplication).container.performance.value.chatHistoryMessages))
                 _ui.update { if (it.activeSessionId == id) it.copy(chat = history.copy(running = it.chat.running)) else it }
             }
         }

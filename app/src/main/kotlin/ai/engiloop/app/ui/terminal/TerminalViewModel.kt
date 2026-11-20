@@ -35,6 +35,7 @@ class TerminalSession(
     private val dir: String,
     private val client: OpenCodeClient,
     private val scope: CoroutineScope,
+    private val keep: Int = KEEP,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val kept = StringBuilder()
@@ -80,7 +81,7 @@ class TerminalSession(
     private fun output(text: String) {
         synchronized(kept) {
             kept.append(text)
-            if (kept.length > KEEP) kept.delete(0, kept.length - KEEP)
+            if (kept.length > keep) kept.delete(0, kept.length - keep)
         }
         synchronized(queued) {
             queued.append(text)
@@ -129,10 +130,16 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
         try {
             ai.engiloop.app.billing.PlanGate.terminals(_state.value.sessions.size, getApplication<Application>().container.account.tier.value)
         } catch (e: ai.engiloop.app.billing.UpgradeRequired) { _state.update { it.copy(error = e.message) }; return }
+        val perfMax = getApplication<Application>().container.performance.value.maxTerminals
+        if (_state.value.sessions.size >= perfMax) {
+            _state.update { it.copy(error = "Performance mode allows $perfMax open terminal(s) on this device. Close one, or change the mode in Settings.") }
+            return
+        }
         viewModelScope.launch {
             try {
                 val pty = client.createPty(guestDirectory, PtyCreateRequest(cwd = guestDirectory, title = title, env = mapOf("TERM" to "xterm-256color")))
-                val session = TerminalSession(pty.id, title, guestDirectory, client, viewModelScope).also { it.connect() }
+                val keep = getApplication<Application>().container.performance.value.terminalKeepChars
+                val session = TerminalSession(pty.id, title, guestDirectory, client, viewModelScope, keep).also { it.connect() }
                 _state.update { it.copy(sessions = it.sessions + session, active = it.sessions.size, error = null) }
             } catch (e: Exception) {
                 _state.update { it.copy(error = "Could not open a terminal: ${e.message}") }

@@ -64,7 +64,7 @@ fun DiagnosticsScreen(onClose: () -> Unit) {
                 OutlinedButton(enabled = report != null, onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_SUBJECT, "EngiLoop device test report")
-                        .putExtra(Intent.EXTRA_TEXT, report!!.toMarkdown())
+                        .putExtra(Intent.EXTRA_TEXT, ai.engiloop.core.security.Redactor.redact(report!!.toMarkdown()))
                     context.startActivity(Intent.createChooser(send, "Share report"))
                 }) { Text("Share report") }
                 OutlinedButton(onClick = onClose) { Text("Close") }

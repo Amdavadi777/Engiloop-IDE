@@ -10,5 +10,8 @@
     <device-transfer>
         <exclude domain="root" />
         <exclude domain="file" path="runtime" />
+        <!-- The engine's credential store and EngiLoop's encrypted tokens never move to another device. -->
+        <exclude domain="file" path="home" />
+        <exclude domain="file" path="datastore/engiloop_secrets.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>
