@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Prebuilt proot binaries are fetched/built by CI, never committed by accident
+app/src/main/jniLibs/**/*.so
