@@ -9,6 +9,10 @@ import ai.engiloop.core.engine.DataEnvelope
 import ai.engiloop.core.engine.EngineEvent
 import ai.engiloop.core.engine.FileDiffInfo
 import ai.engiloop.core.engine.ModelRef
+import ai.engiloop.core.extensions.McpStatus
+import ai.engiloop.core.extensions.PluginCheckRequest
+import ai.engiloop.core.extensions.PluginInfo
+import ai.engiloop.core.extensions.PluginUpdateRequest
 import ai.engiloop.core.models.AuthAttempt
 import ai.engiloop.core.models.AuthAttemptStatus
 import ai.engiloop.core.models.CredentialSummary
@@ -127,6 +131,21 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
 
     suspend fun switchModel(sessionId: String, model: ModelRef) =
         send("POST", OpenCodeApi.sessionModel(sessionId), json.encodeToString(SwitchModelRequest.serializer(), SwitchModelRequest(model)))
+
+    // MCP servers and plugins (spec 13).
+    suspend fun mcpServers(): List<McpStatus> = get(OpenCodeApi.MCP, DataEnvelope.serializer(ListSerializer(McpStatus.serializer()))).data
+    /** Applies a server config to the running engine now; the config file keeps it across restarts. */
+    suspend fun mcpAdd(name: String, config: JsonObject) =
+        send("PUT", OpenCodeApi.mcpServer(name), json.encodeToString(JsonObject.serializer(), JsonObject(mapOf("config" to config))))
+    suspend fun mcpRemove(name: String) = send("DELETE", OpenCodeApi.mcpServer(name), null)
+    suspend fun mcpConnect(name: String) = send("POST", OpenCodeApi.mcpServer(name) + "/connect", "{}")
+    suspend fun mcpDisconnect(name: String) = send("POST", OpenCodeApi.mcpServer(name) + "/disconnect", "{}")
+    suspend fun plugins(): List<PluginInfo> = get(OpenCodeApi.PLUGINS, DataEnvelope.serializer(ListSerializer(PluginInfo.serializer()))).data
+    suspend fun checkPlugins(): List<PluginInfo> = post(
+        OpenCodeApi.PLUGINS + "/check", PluginCheckRequest(), PluginCheckRequest.serializer(), DataEnvelope.serializer(ListSerializer(PluginInfo.serializer())),
+    ).data
+    suspend fun updatePlugins(targets: List<String>) =
+        send("POST", OpenCodeApi.PLUGINS + "/update", json.encodeToString(PluginUpdateRequest.serializer(), PluginUpdateRequest(targets)))
 
     /** Live engine events. Unknown event types are passed through untouched, never invented. */
     fun events(): Flow<EngineEvent> = callbackFlow {
