@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.ServerSocket
 import java.security.SecureRandom
 import java.util.ArrayDeque
@@ -59,16 +60,7 @@ class EngineController(
         scope.launch(Dispatchers.IO) {
             paths.ensureDirs()
             val secret = ByteArray(24).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
-            val spec = EngineLaunchSpec(
-                nativeLibraryDir = paths.nativeLibraryDir.path,
-                rootfsDir = rootfs.path,
-                engineDir = engine.path,
-                projectsDir = paths.projects.path,
-                homeDir = paths.home.path,
-                prootTmpDir = paths.prootTmp.path,
-                port = ServerSocket(0).use { it.localPort },
-                password = secret,
-            )
+            val spec = spec(port = ServerSocket(0).use { it.localPort }, password = secret)
             if (!File(rootfs, Provisioning.MARKER).exists() && !provision(spec)) return@launch
             _state.value = EngineState.Starting
             val started = runCatching { processFor(spec, spec.command()) }.getOrElse {
@@ -80,6 +72,39 @@ class EngineController(
             launch { pumpLog(started) }
             waitUntilHealthy(spec, secret, started)
         }
+    }
+
+    private fun spec(port: Int, password: String) = EngineLaunchSpec(
+        nativeLibraryDir = paths.nativeLibraryDir.path,
+        rootfsDir = paths.componentDir("rootfs").path,
+        engineDir = paths.componentDir("opencode").path,
+        projectsDir = paths.projects.path,
+        homeDir = paths.home.path,
+        prootTmpDir = paths.prootTmp.path,
+        port = port,
+        password = password,
+    )
+
+    data class GuestResult(val exitCode: Int?, val output: String, val durationMs: Long)
+
+    /**
+     * Runs one command inside the userland and returns its real output. Used by the
+     * device diagnostics; exitCode is null when it timed out or could not start.
+     */
+    suspend fun runGuest(args: List<String>, timeoutMs: Long = 60_000): GuestResult = withContext(Dispatchers.IO) {
+        paths.ensureDirs()
+        val s = spec(port = 0, password = "")
+        val started = System.currentTimeMillis()
+        val p = runCatching { processFor(s, s.guest(args)) }.getOrElse {
+            return@withContext GuestResult(null, "Could not start: ${it.message}", 0)
+        }
+        val out = StringBuilder()
+        val reader = Thread { runCatching { p.inputStream.bufferedReader().forEachLine { if (out.length < 8000) out.appendLine(it) } } }
+            .apply { isDaemon = true; start() }
+        val finished = p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!finished) p.destroyForcibly()
+        reader.join(1000)
+        GuestResult(if (finished) p.exitValue() else null, out.toString().trim(), System.currentTimeMillis() - started)
     }
 
     private fun processFor(spec: EngineLaunchSpec, cmd: List<String>): Process =
