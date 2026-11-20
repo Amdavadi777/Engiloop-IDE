@@ -17,6 +17,8 @@ sealed interface ComponentState {
 
 sealed interface EngineState {
     data object NotInstalled : EngineState
+    /** First run only: setting up the Ubuntu userland (DNS, git, ripgrep). [lastLine] is real apt output. */
+    data class Provisioning(val lastLine: String) : EngineState
     data object Starting : EngineState
     /** The OpenCode server answered GET /api/info. Only this state means "engine works". */
     data class Running(val baseUrl: String, val version: String) : EngineState

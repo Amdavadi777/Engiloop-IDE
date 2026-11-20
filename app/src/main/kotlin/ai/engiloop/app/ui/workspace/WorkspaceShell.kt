@@ -168,6 +168,7 @@ private fun Divider(vertical: Boolean, onDragDp: (Float) -> Unit) {
 private fun engineLabel(s: EngineState) = when (s) {
     is EngineState.Running -> "Engine ${s.version}"
     EngineState.Starting -> "Engine starting"
+    is EngineState.Provisioning -> "Setting up"
     EngineState.NotInstalled -> "Engine off"
     is EngineState.Crashed -> "Engine stopped"
     is EngineState.Unsupported -> "Engine unavailable"

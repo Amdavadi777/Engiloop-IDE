@@ -2,9 +2,12 @@ package ai.engiloop.app.engine
 
 import ai.engiloop.app.runtime.RuntimePaths
 import ai.engiloop.core.engine.EngineLaunchSpec
+import ai.engiloop.core.engine.Provisioning
 import ai.engiloop.core.runtime.EngineState
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import java.io.File
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,11 +69,9 @@ class EngineController(
                 port = ServerSocket(0).use { it.localPort },
                 password = secret,
             )
-            val started = runCatching {
-                ProcessBuilder(spec.command()).redirectErrorStream(true).apply {
-                    environment().apply { spec.environmentToRemove().forEach { remove(it) }; putAll(spec.environment()) }
-                }.start()
-            }.getOrElse {
+            if (!File(rootfs, Provisioning.MARKER).exists() && !provision(spec)) return@launch
+            _state.value = EngineState.Starting
+            val started = runCatching { processFor(spec, spec.command()) }.getOrElse {
                 fail(null, "Could not start the runtime launcher: ${it.message}")
                 return@launch
             }
@@ -79,6 +80,38 @@ class EngineController(
             launch { pumpLog(started) }
             waitUntilHealthy(spec, secret, started)
         }
+    }
+
+    private fun processFor(spec: EngineLaunchSpec, cmd: List<String>): Process =
+        ProcessBuilder(cmd).redirectErrorStream(true).apply {
+            environment().apply {
+                spec.environmentToRemove().forEach { remove(it) }
+                putAll(spec.environment(nameservers()))
+            }
+        }.start()
+
+    /** Android's current DNS servers, so the guest resolves names the same way the device does. */
+    private fun nameservers(): List<String> {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val servers = cm.getLinkProperties(cm.activeNetwork)?.dnsServers.orEmpty()
+            .mapNotNull { it.hostAddress?.substringBefore('%') }
+        return servers.ifEmpty { Provisioning.FALLBACK_NAMESERVERS }
+    }
+
+    /** Runs the one-time userland setup and streams its real output into the state. */
+    private fun provision(spec: EngineLaunchSpec): Boolean {
+        _state.value = EngineState.Provisioning("Preparing Ubuntu…")
+        val p = runCatching { processFor(spec, spec.provisionCommand()) }.getOrElse {
+            fail(null, "Could not start the runtime launcher: ${it.message}")
+            return false
+        }
+        p.inputStream.bufferedReader().forEachLine { line ->
+            synchronized(log) { log.addLast(line); while (log.size > LOG_LINES) log.removeFirst() }
+            if (line.isNotBlank()) _state.value = EngineState.Provisioning(line.take(160))
+        }
+        val exit = p.waitFor()
+        if (exit != 0) { fail(exit, "Setting up the Linux userland failed. Check the network and retry."); return false }
+        return true
     }
 
     fun stop() {
