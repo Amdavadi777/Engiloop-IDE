@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
@@ -88,6 +89,7 @@ fun TerminalPanel(modifier: Modifier = Modifier) {
 
 private val bottomTabs = listOf("Terminal", "Problems", "Output", "Logs", "Build", "Git")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BottomPanel(modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
