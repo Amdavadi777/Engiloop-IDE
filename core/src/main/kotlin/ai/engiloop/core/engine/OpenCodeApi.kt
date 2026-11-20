@@ -26,6 +26,8 @@ object OpenCodeApi {
     const val VCS_DIFF = "/api/vcs/diff"
     const val INTEGRATIONS = "/api/integration"
     const val CREDENTIALS = "/api/credential"
+    const val PLUGINS = "/api/plugin"
+    fun mcpServer(name: String) = "/api/experimental/mcp/${seg(name)}"
 
     fun connectKey(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/key"
     fun connectExternal(integrationId: String) = "/api/integration/${seg(integrationId)}/connect/external"
