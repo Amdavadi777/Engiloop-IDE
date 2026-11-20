@@ -6,8 +6,8 @@ These are based on what the code does. Please check them against your final back
 
 | Data type | Collected | Shared | Purpose | Optional | Notes |
 |---|---|---|---|---|---|
-| Email address | Yes | No | Account management | Yes. Signing in is needed only for subscriptions | Stored in Supabase Auth |
-| User IDs | Yes | No | Account management | Yes | Supabase user id |
+| Email address | Yes | No | Account management | Yes. Signing in is needed only for subscriptions | Stored in your backend database |
+| User IDs | Yes | No | Account management | Yes | Random account id |
 | Purchase history | Yes | No | App functionality (entitlements) | Yes | Play purchase token, product and expiry |
 | App interactions, crash logs, diagnostics | No | No | — | — | No analytics or crash SDK. The diagnostics report is shared only when the user taps Share, and it is redacted |
 | Files and docs (source code) | No | No | — | — | Projects stay on the device |

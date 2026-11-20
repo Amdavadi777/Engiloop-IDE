@@ -1,7 +1,7 @@
-// Run with: node --test backend/supabase/functions/_shared/entitlement.test.ts  (Node 22.18+)
+// Part of `npm test` (Node 22.18+).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fromSubscription, toClient, validToken } from "./entitlement.ts";
+import { fromSubscription, toClient, validToken } from "../src/entitlement.ts";
 
 const now = new Date("2026-11-20T00:00:00Z");
 const future = "2026-12-20T00:00:00Z";

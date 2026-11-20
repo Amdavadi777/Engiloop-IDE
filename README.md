@@ -22,7 +22,7 @@ app/    Android app (Compose, Material 3): onboarding, runtime installer, engine
         controller, workspace (agent, editor, files, terminal, git), model hub,
         MCP/plugins, account and plan, settings.
 editor-web/   Sources for the bundled CodeMirror and xterm.js pages (npm ci && npm run build).
-backend/      Supabase schema and Edge Functions for accounts and Play subscriptions.
+backend/      Self-hosted server for your VPS: accounts, Play subscriptions (Node, PostgreSQL, Docker).
 scripts/fetch-proot.sh   Puts the proot launcher into jniLibs (proof-of-concept path).
 ```
 
@@ -33,11 +33,11 @@ scripts/fetch-proot.sh   Puts the proot launcher into jniLibs (proof-of-concept 
 ./scripts/fetch-proot.sh                   # optional: needs patchelf, binutils
 ./gradlew :app:assembleDebug               # needs the Android SDK
 ./gradlew -Pengiloop.coreOnly :core:test   # machines without the Android SDK
-node --test backend/supabase/functions/_shared/entitlement.test.ts
+(cd backend/server && npm ci && npm test)   # backend, Node 22.18+
 ```
 
-Optional values in `local.properties`: `engiloop.backendUrl` and `engiloop.backendAnonKey` (accounts and
-subscriptions; without them the app runs on the Free plan), and the `engiloop.signing.*` keys for release signing.
+Optional values in `local.properties`: `engiloop.backendUrl`, the HTTPS address of your backend (accounts and
+subscriptions; without it the app runs on the Free plan), and the `engiloop.signing.*` keys for release signing.
 
 Without the proot launcher the app still builds and runs, and its compatibility check reports that the engine
 cannot start on this build.

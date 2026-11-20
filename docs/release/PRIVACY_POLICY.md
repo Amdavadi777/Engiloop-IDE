@@ -14,7 +14,7 @@ If you sign in (needed only for paid plans), we store:
 - your email address and an account id, to identify your account;
 - your Google Play subscription details (purchase token, plan, status, expiry), to check your plan with Google.
 
-We use Supabase ([region]) to store this. We do not sell it and do not use it for advertising.
+We store this on our own server in [country]. Sign-in codes are sent by email through [mail provider]. We do not sell it and do not use it for advertising.
 
 ## What we do not collect
 There are no analytics, no advertising identifiers and no crash-reporting SDKs. If you choose to share a diagnostics report, it goes only where you send it, and keys and tokens are removed first.
@@ -23,7 +23,7 @@ There are no analytics, no advertising identifiers and no crash-reporting SDKs. 
 Google Play processes payments. We do not see your card details.
 
 ## Deleting your data
-Delete your account in the app (More → Account and plan → Delete account) or at [web deletion URL]. This deletes your email, account id and subscription records from our servers. Cancel any active subscription in Google Play first. Uninstalling the app removes everything stored on your device.
+Delete your account in the app (More → Account and plan → Delete account) or at [https://api.your-domain.com/delete-account]. This deletes your email, account id and subscription records from our servers. Cancel any active subscription in Google Play first. Uninstalling the app removes everything stored on your device.
 
 ## Children
 The app is not directed to children under 13.
