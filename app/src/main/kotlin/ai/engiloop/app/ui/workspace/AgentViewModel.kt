@@ -88,5 +88,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The next prompt starts a fresh engine session. */
+    fun newSession() = _ui.update { it.copy(activeSessionId = null, transcript = "", activity = emptyList()) }
+
     fun selectSession(id: String) = _ui.update { it.copy(activeSessionId = id, transcript = "", activity = emptyList()) }
 }

@@ -26,14 +26,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.MonitorHeart
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +59,6 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -61,11 +70,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private enum class Pane(val label: String, val icon: ImageVector) {
-    AGENT("Agent", Icons.AutoMirrored.Outlined.Chat),
-    EDITOR("Editor", Icons.Outlined.Code),
-    FILES("Files", Icons.Outlined.FolderOpen),
-    TERMINAL("Terminal", Icons.Outlined.Terminal),
+private val Pane.label get() = when (this) { Pane.AGENT -> "Agent"; Pane.EDITOR -> "Editor"; Pane.FILES -> "Files"; Pane.TERMINAL -> "Terminal" }
+private val Pane.icon: ImageVector get() = when (this) {
+    Pane.AGENT -> Icons.AutoMirrored.Outlined.Chat
+    Pane.EDITOR -> Icons.Outlined.Code
+    Pane.FILES -> Icons.Outlined.FolderOpen
+    Pane.TERMINAL -> Icons.Outlined.Terminal
 }
 
 /**
@@ -78,10 +88,11 @@ private enum class Pane(val label: String, val icon: ImageVector) {
 fun WorkspaceShell(windowSize: WindowSizeClass) {
     val engine by LocalContext.current.container.engine.state.collectAsState()
     val wide = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
-    var showLeft by rememberSaveable { mutableStateOf(true) }
-    var showRight by rememberSaveable { mutableStateOf(true) }
-    var showBottom by rememberSaveable { mutableStateOf(false) }
-    var pane by rememberSaveable { mutableStateOf(Pane.AGENT) }
+    val ws: WorkspaceViewModel = viewModel()
+    val layout by ws.layout.collectAsState()
+    val agentVm: AgentViewModel = viewModel()
+    if (windowSize.widthSizeClass == WindowWidthSizeClass.Medium) LaunchedEffect(Unit) { ws.applyMediumDefaults() }
+    var overflow by remember { mutableStateOf(false) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     var storage by rememberSaveable { mutableStateOf(false) }
     var projectsOpen by rememberSaveable { mutableStateOf(false) }
@@ -101,7 +112,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     }
 
     Scaffold(
-        modifier = Modifier.safeDrawingPadding(),
+        modifier = Modifier.safeDrawingPadding().onPreviewKeyEvent { e -> handleShortcut(e, ws, wide) },
         topBar = {
             TopAppBar(
                 title = {
@@ -112,23 +123,30 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                 },
                 actions = {
                     AssistChip(onClick = {}, label = { Text(engineLabel(engine)) })
+                    IconButton(onClick = { agentVm.newSession(); ws.showPane(Pane.AGENT) }) { Icon(Icons.Outlined.AddComment, "New session") }
+                    IconButton(onClick = { ws.openTerminal(wide) }) { Icon(Icons.Outlined.Terminal, "Terminal") }
                     if (wide) {
-                        IconButton(onClick = { showLeft = !showLeft }) { Icon(Icons.Outlined.ViewSidebar, "Toggle agent panel") }
-                        IconButton(onClick = { showBottom = !showBottom }) { Icon(Icons.Outlined.WebAsset, "Toggle bottom panel") }
-                        IconButton(onClick = { showRight = !showRight }) { Icon(Icons.Outlined.VerticalSplit, "Toggle files panel") }
+                        IconButton(onClick = ws::toggleLeft) { Icon(Icons.Outlined.ViewSidebar, "Toggle agent panel (Ctrl+B)") }
+                        IconButton(onClick = ws::toggleBottom) { Icon(Icons.Outlined.WebAsset, "Toggle bottom panel (Ctrl+J)") }
+                        IconButton(onClick = ws::toggleRight) { Icon(Icons.Outlined.VerticalSplit, "Toggle files panel (Ctrl+E)") }
                     }
-                    IconButton(onClick = { storage = true }) { Icon(Icons.Outlined.Storage, "Storage") }
-                    IconButton(onClick = { diagnostics = true }) { Icon(Icons.Outlined.MonitorHeart, "Device diagnostics") }
-                    IconButton(onClick = {}, enabled = false) { Icon(Icons.Outlined.Settings, "Settings (not built yet)") }
+                    Box {
+                        IconButton(onClick = { overflow = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+                        DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                            DropdownMenuItem(text = { Text("Projects") }, onClick = { overflow = false; projectsOpen = true })
+                            DropdownMenuItem(text = { Text("Storage") }, onClick = { overflow = false; storage = true })
+                            DropdownMenuItem(text = { Text("Device diagnostics") }, onClick = { overflow = false; diagnostics = true })
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
-        bottomBar = { if (!wide) CompactNav(pane) { pane = it } },
+        bottomBar = { if (!wide) CompactNav(layout.pane, ws::showPane) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             val openProjects = { projectsOpen = true }
-            if (wide) WideWorkspace(showLeft, showRight, showBottom, openProjects) else CompactWorkspace(pane, openProjects)
+            if (wide) WideWorkspace(layout, ws, openProjects) else CompactWorkspace(layout.pane, ws, openProjects)
         }
     }
 }
@@ -146,42 +164,57 @@ private fun CompactNav(current: Pane, onSelect: (Pane) -> Unit) {
 }
 
 @Composable
-private fun CompactWorkspace(pane: Pane, onOpenProjects: () -> Unit) {
+private fun CompactWorkspace(pane: Pane, ws: WorkspaceViewModel, onOpenProjects: () -> Unit) {
     val holder = rememberSaveableStateHolder()
     holder.SaveableStateProvider(pane.name) {
         when (pane) {
             Pane.AGENT -> AgentPanel()
-            Pane.EDITOR -> EditorPanel()
-            Pane.FILES -> FilesPanel(onOpenProjects = onOpenProjects)
+            Pane.EDITOR -> EditorPanel(ws = ws)
+            Pane.FILES -> FilesPanel(onOpenProjects = onOpenProjects, onOpenFile = ws::openFile)
             Pane.TERMINAL -> TerminalPanel()
         }
     }
 }
 
 @Composable
-private fun WideWorkspace(showLeft: Boolean, showRight: Boolean, showBottom: Boolean, onOpenProjects: () -> Unit) {
-    var leftWidth by rememberSaveable { mutableFloatStateOf(360f) }
-    var rightWidth by rememberSaveable { mutableFloatStateOf(260f) }
-    var bottomHeight by rememberSaveable { mutableFloatStateOf(220f) }
+private fun WideWorkspace(layout: LayoutState, ws: WorkspaceViewModel, onOpenProjects: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surface
-
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
-            if (showLeft) {
-                AgentPanel(Modifier.width(leftWidth.dp).fillMaxHeight().background(surface))
-                Divider(vertical = true) { leftWidth = (leftWidth + it).coerceIn(240f, 640f) }
+            if (layout.showLeft) {
+                AgentPanel(Modifier.width(layout.leftWidthDp.dp).fillMaxHeight().background(surface))
+                Divider(vertical = true, onDragDp = ws::resizeLeft)
             }
-            EditorPanel(Modifier.weight(1f))
-            if (showRight) {
-                Divider(vertical = true) { rightWidth = (rightWidth - it).coerceIn(180f, 480f) }
-                FilesPanel(Modifier.width(rightWidth.dp).fillMaxHeight().background(surface), onOpenProjects = onOpenProjects)
+            EditorPanel(Modifier.weight(1f), ws = ws)
+            if (layout.showRight) {
+                Divider(vertical = true, onDragDp = ws::resizeRight)
+                FilesPanel(
+                    Modifier.width(layout.rightWidthDp.dp).fillMaxHeight().background(surface),
+                    onOpenProjects = onOpenProjects, onOpenFile = ws::openFile,
+                )
             }
         }
-        if (showBottom) {
-            Divider(vertical = false) { bottomHeight = (bottomHeight - it).coerceIn(120f, 520f) }
-            BottomPanel(Modifier.height(bottomHeight.dp).fillMaxWidth().background(surface))
+        if (layout.showBottom) {
+            Divider(vertical = false, onDragDp = ws::resizeBottom)
+            BottomPanel(Modifier.height(layout.bottomHeightDp.dp).fillMaxWidth().background(surface), layout.bottomTab, ws::selectBottomTab)
         }
     }
+}
+
+/** Hardware keyboard shortcuts for tablets and keyboard cases. */
+private fun handleShortcut(e: KeyEvent, ws: WorkspaceViewModel, wide: Boolean): Boolean {
+    if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return false
+    when (e.key) {
+        Key.One -> ws.showPane(Pane.AGENT)
+        Key.Two -> ws.showPane(Pane.EDITOR)
+        Key.Three -> ws.showPane(Pane.FILES)
+        Key.Four, Key.Grave -> ws.openTerminal(wide)
+        Key.B -> ws.toggleLeft()
+        Key.E -> ws.toggleRight()
+        Key.J -> ws.toggleBottom()
+        else -> return false
+    }
+    return true
 }
 
 /** A drag handle between panes. [onDragDp] receives the drag delta in dp. */
