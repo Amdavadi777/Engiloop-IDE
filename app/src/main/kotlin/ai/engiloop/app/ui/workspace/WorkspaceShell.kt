@@ -1,6 +1,7 @@
 package ai.engiloop.app.ui.workspace
 
 import ai.engiloop.app.container
+import ai.engiloop.app.diagnostics.DiagnosticsScreen
 import ai.engiloop.core.runtime.EngineState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VerticalSplit
@@ -74,6 +76,11 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     var showRight by rememberSaveable { mutableStateOf(true) }
     var showBottom by rememberSaveable { mutableStateOf(false) }
     var pane by rememberSaveable { mutableStateOf(Pane.AGENT) }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    if (diagnostics) {
+        Box(Modifier.safeDrawingPadding()) { DiagnosticsScreen(onClose = { diagnostics = false }) }
+        return
+    }
 
     Scaffold(
         modifier = Modifier.safeDrawingPadding(),
@@ -87,6 +94,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                         IconButton(onClick = { showBottom = !showBottom }) { Icon(Icons.Outlined.WebAsset, "Toggle bottom panel") }
                         IconButton(onClick = { showRight = !showRight }) { Icon(Icons.Outlined.VerticalSplit, "Toggle files panel") }
                     }
+                    IconButton(onClick = { diagnostics = true }) { Icon(Icons.Outlined.MonitorHeart, "Device diagnostics") }
                     IconButton(onClick = {}, enabled = false) { Icon(Icons.Outlined.Settings, "Settings (not built yet)") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
