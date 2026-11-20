@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "id": "rootfs",
+      "title": "Linux userland (Alpine aarch64 + bash, git, ripgrep, libstdc++)",
+      "version": "unbuilt",
+      "url": "https://downloads.engiloop.invalid/runtime/rootfs-alpine-aarch64.tar.gz",
+      "sizeBytes": 0,
+      "installedBytes": 0,
+      "sha256": null,
+      "format": "TAR_GZ",
+      "license": "Various (see image SBOM)",
+      "sourceUrl": "https://alpinelinux.org/downloads/"
+    },
+    {
+      "id": "opencode",
+      "title": "OpenCode engine",
+      "version": "2.3.2",
+      "url": "https://registry.npmjs.org/@opencode/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.3.2.tgz",
+      "sizeBytes": 119856314,
+      "installedBytes": 247667816,
+      "sha256": "a22614aea091eb25484df9169bfa7335bd6b0351bdd47503d8e26dc8441256ee",
+      "format": "TAR_GZ",
+      "stripPrefix": "package",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/anomalyco/opencode"
+    }
+  ]
+}

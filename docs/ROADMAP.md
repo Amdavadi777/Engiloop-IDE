@@ -1,0 +1,37 @@
+# EngiLoop AI roadmap
+
+Follows spec section 26. Each phase ends with: build, tests, fixes, verification on a device, docs updated.
+No phase starts while the previous one has a critical issue open.
+
+| Phase | Goal | Exit criteria | Status |
+|---|---|---|---|
+| 0–1 | Study OpenCode, license, architecture, Android constraints | `docs/PHASE0_FINDINGS.md`, foundation app compiles in CI | **This PR** |
+| 2 | Android ARM64 runtime proof of concept | Alpine userland image built and pinned; proot launcher built from source with NDK | Next |
+| 3 | Real OpenCode engine on physical hardware | Checklist in findings §8 passes on 6 GB and 8 GB devices; numbers recorded | |
+| 4 | Lightweight APK and runtime installer | APK under 15 MB; resume/pause/cancel/retry tested with network loss; storage dashboard | Skeleton done |
+| 5 | Accounts and local project management | Create, open, import ZIP, clone, rename, archive, delete with confirmation; Room schema | |
+| 6 | Three-panel IDE interface | Phone, tablet portrait/landscape, foldable; resizable/collapsible panels; keyboard aware | Shell done |
+| 7 | Real OpenCode sessions and events | Message rendering, tool-call cards, permission approval, revert/checkpoints, multiple sessions | Minimal wiring done |
+| 8 | Code editor | Pick editor by on-device benchmark (Sora Editor vs CodeMirror 6 in WebView vs Monaco); tabs, search, diff | |
+| 9 | Model hub and providers | Live provider/model lists from `/api/provider` and `/api/model`, key and OAuth flows via `/api/integration` | |
+| 10 | MCP and plugins | Engine MCP and plugin APIs, permission prompts, which servers run locally vs remote only | |
+| 11 | Terminal and Git | Terminal on engine PTY API; Git via engine VCS API and userland git | |
+| 12 | Subscriptions and backend | Play Billing, server-side verification (Supabase or small service), entitlements | |
+| 13 | Security and performance | Keystore-encrypted credentials, log redaction audit, memory and battery tests on the device matrix | |
+| 14 | Play Store release | FGS declarations, data safety form, open-source notices, staged rollout | |
+
+## Decisions taken in phase 0
+
+* **Target OpenCode v2** (`@opencode/cli` 2.3.x), pinned in the runtime manifest.
+* **Runtime: proot + Alpine + official musl engine binary.** Reasons in findings §5.
+* **EngiLoop is a client of `opencode serve`.** No agent logic is re-implemented in Kotlin.
+* **Stack:** Kotlin, Compose, Material 3, WorkManager, DataStore, OkHttp. Room is added in phase 5 when there is
+  relational data. No DI framework until the app outgrows a small manual container.
+* **minSdk 29 (Android 10), targetSdk 35, arm64-v8a only.**
+
+## Open questions for the product owner
+
+1. Where should runtime downloads be hosted (npm for the engine works today; the userland image needs a host such as
+   GitHub Releases or a CDN)?
+2. Which physical devices are available for phase 3 testing?
+3. App name and package id (`ai.engiloop.app` is a placeholder).

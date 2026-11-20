@@ -1,0 +1,78 @@
+package ai.engiloop.core.engine
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * The subset of the OpenCode v2 HTTP API (packages/protocol/openapi.json, @opencode/cli 2.3.x)
+ * that EngiLoop uses. EngiLoop never re-implements agent logic: it only drives the engine
+ * through these routes and renders the events the engine emits.
+ */
+object OpenCodeApi {
+    const val USERNAME = "opencode"
+
+    const val INFO = "/api/info"
+    const val EVENTS = "/api/event"
+    const val SESSIONS = "/api/session"
+    const val AGENTS = "/api/agent"
+    const val PROVIDERS = "/api/provider"
+    const val MODELS = "/api/model"
+    const val MCP = "/api/mcp"
+    const val FS_LIST = "/api/fs/list"
+    const val VCS_STATUS = "/api/vcs/status"
+
+    fun session(id: String) = "/api/session/$id"
+    fun prompt(sessionId: String) = "/api/session/$sessionId/prompt"
+    fun interrupt(sessionId: String) = "/api/session/$sessionId/interrupt"
+    fun messages(sessionId: String) = "/api/session/$sessionId/message"
+    fun permissionReply(sessionId: String, requestId: String) =
+        "/api/session/$sessionId/permission/$requestId/reply"
+
+    val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+}
+
+@Serializable
+data class ServerInfo(val version: String, val pid: Long, val urls: List<String> = emptyList())
+
+@Serializable
+data class ModelRef(val id: String, val providerID: String, val variant: String? = null)
+
+@Serializable
+data class LocationRef(val directory: String)
+
+@Serializable
+data class CreateSessionRequest(
+    val title: String? = null,
+    val agent: String? = null,
+    val model: ModelRef? = null,
+    val location: LocationRef? = null,
+)
+
+@Serializable
+data class PromptRequest(val text: String)
+
+@Serializable
+data class DataEnvelope<T>(val data: T)
+
+@Serializable
+data class SessionInfo(val id: String, val projectID: String, val title: String? = null, val agent: String? = null)
+
+/** One event from /api/event. The payload stays raw JSON so new engine event types never break parsing. */
+data class EngineEvent(val type: String, val raw: JsonObject) {
+    val data: JsonObject? get() = raw["data"] as? JsonObject
+    val sessionId: String? get() = dataString("sessionID") ?: (raw["sessionID"] as? JsonPrimitive)?.contentOrNull
+
+    /** A string field from the event's `data` object, e.g. `delta` on `session.text.delta`. */
+    fun dataString(key: String): String? = (data?.get(key) as? JsonPrimitive)?.contentOrNull
+
+    companion object {
+        fun parse(data: String): EngineEvent? {
+            val obj = runCatching { OpenCodeApi.json.parseToJsonElement(data) as? JsonObject }.getOrNull() ?: return null
+            val type = (obj["type"] as? JsonPrimitive)?.contentOrNull ?: return null
+            return EngineEvent(type, obj)
+        }
+    }
+}
