@@ -33,5 +33,8 @@ No phase starts while the previous one has a critical issue open.
 
 1. Where should runtime downloads be hosted (npm for the engine works today; the userland image needs a host such as
    GitHub Releases or a CDN)?
-2. Which physical devices are available for phase 3 testing?
+2. ~~Which physical devices are available?~~ Answered 2026-11-20: a Samsung Galaxy Tab S9 is available for testing, but the
+   product must not be tuned for it. The target is the broad range of Android phones in the spec's tiers, so phase 3 still
+   needs at least one 6 GB and one 8 GB phone from another manufacturer (borrowed devices or a cloud device farm such
+   as Firebase Test Lab, which offers physical ARM64 phones).
 3. App name and package id (`ai.engiloop.app` is a placeholder).
