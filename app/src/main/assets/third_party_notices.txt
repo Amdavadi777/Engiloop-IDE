@@ -1,0 +1,40 @@
+EngiLoop AI uses the following open-source software. Thank you to their authors.
+
+== Bundled in the app ==
+
+proot (Termux build) - GNU General Public License v2.0
+  Source: https://github.com/termux/proot
+  The exact source for the bundled binary is available on request from the developer,
+  and from the URL above at the tagged version listed in the app's release notes.
+
+talloc (Termux build) - GNU Lesser General Public License v3.0
+  Source: https://www.samba.org/ftp/talloc/
+  Loaded as a separate shared library (libtalloc.so); you may replace it.
+
+CodeMirror 6 and @codemirror/* packages - MIT License
+  https://github.com/codemirror
+
+Lezer parsers (@lezer/*) - MIT License
+  https://github.com/lezer-parser
+
+xterm.js (@xterm/xterm, @xterm/addon-fit) - MIT License
+  https://github.com/xtermjs/xterm.js
+
+AndroidX, Jetpack Compose, Material Components - Apache License 2.0
+Kotlin, kotlinx.coroutines, kotlinx.serialization - Apache License 2.0
+OkHttp, Okio - Apache License 2.0
+Google Play Billing Library - Android Software Development Kit License
+
+== Downloaded by the app from their official sources at first run ==
+
+OpenCode engine (@opencode/cli-linux-arm64) - MIT License
+  https://github.com/anomalyco/opencode   Downloaded from the npm registry.
+
+Ubuntu 24.04 base image and packages installed into it (git, ripgrep, OpenSSH client,
+ca-certificates, less, and any you install) - each under its own license, see
+/usr/share/doc/*/copyright inside the Linux environment.
+  Downloaded from cdimage.ubuntu.com and the Ubuntu archive. Ubuntu is a trademark of
+  Canonical Ltd. EngiLoop AI is not affiliated with or endorsed by Canonical or OpenCode.
+
+The full license texts are at https://spdx.org/licenses/ (GPL-2.0-only, LGPL-3.0-only,
+MIT, Apache-2.0).

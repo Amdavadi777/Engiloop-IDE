@@ -22,16 +22,29 @@ android {
     defaultConfig {
         applicationId = "ai.engiloop.app"
         minSdk = 29 // Android 10, spec minimum
-        targetSdk = 35
+        targetSdk = 36 // Google Play requires API 36 for new apps and updates from 31 Aug 2026
         versionCode = 1
-        versionName = "0.1.0-phase0"
+        versionName = "0.9.0"
         ndk { abiFilters += "arm64-v8a" } // the engine is only published for ARM64
         buildConfigField("String", "BACKEND_URL", "\"${setting("engiloop.backendUrl")}\"")
         buildConfigField("String", "BACKEND_ANON_KEY", "\"${setting("engiloop.backendAnonKey")}\"")
     }
 
+    // Release signing comes from local.properties (never committed). Without it, release
+    // builds are unsigned and Play App Signing can still be used with an upload key later.
+    val storeFilePath = setting("engiloop.signing.storeFile")
+    signingConfigs {
+        if (storeFilePath.isNotEmpty()) create("release") {
+            storeFile = file(storeFilePath)
+            storePassword = setting("engiloop.signing.storePassword")
+            keyAlias = setting("engiloop.signing.keyAlias")
+            keyPassword = setting("engiloop.signing.keyPassword")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -3,17 +3,26 @@
 An Android IDE that runs the official, open-source [OpenCode](https://github.com/anomalyco/opencode) agent engine
 locally on ARM64 phones and tablets.
 
-**Status: phase 0 foundation.** The engine has not been run on a physical device yet. See
-[docs/PHASE0_FINDINGS.md](docs/PHASE0_FINDINGS.md) for what is verified and what is not, and
-[docs/ROADMAP.md](docs/ROADMAP.md) for the plan.
+**Status: all 14 phases written, not yet run on hardware.** The core module is unit tested. The Android app has
+not been compiled or run on a device yet. See [docs/ROADMAP.md](docs/ROADMAP.md) for what each phase does and
+what is still unverified, [docs/SECURITY.md](docs/SECURITY.md) for the security model, and
+[docs/release/RELEASE_CHECKLIST.md](docs/release/RELEASE_CHECKLIST.md) for what remains before a Play release.
+
+Features: an agent chat with Ask, Plan, Build, Debug and Review modes, permission prompts and undo; a CodeMirror
+editor with change review; an xterm.js terminal on the engine's PTYs; Git; a model hub with API key and OAuth
+sign-in; MCP servers and plugins; projects (create, import a ZIP, clone); a storage manager; device checks;
+accounts and Play subscriptions; safe mode; and Lite, Standard and Pro performance modes.
 
 ## Layout
 
 ```
 core/   Pure Kotlin: compatibility rules, runtime manifest, SHA-256, tar extraction,
         engine launch spec, OpenCode API models, SSE parser. Builds and tests on any JVM.
-app/    Android app (Compose, Material 3): first-launch check, runtime installer,
-        engine controller and service, adaptive workspace shell.
+app/    Android app (Compose, Material 3): onboarding, runtime installer, engine
+        controller, workspace (agent, editor, files, terminal, git), model hub,
+        MCP/plugins, account and plan, settings.
+editor-web/   Sources for the bundled CodeMirror and xterm.js pages (npm ci && npm run build).
+backend/      Supabase schema and Edge Functions for accounts and Play subscriptions.
 scripts/fetch-proot.sh   Puts the proot launcher into jniLibs (proof-of-concept path).
 ```
 
@@ -24,7 +33,11 @@ scripts/fetch-proot.sh   Puts the proot launcher into jniLibs (proof-of-concept 
 ./scripts/fetch-proot.sh                   # optional: needs patchelf, binutils
 ./gradlew :app:assembleDebug               # needs the Android SDK
 ./gradlew -Pengiloop.coreOnly :core:test   # machines without the Android SDK
+node --test backend/supabase/functions/_shared/entitlement.test.ts
 ```
+
+Optional values in `local.properties`: `engiloop.backendUrl` and `engiloop.backendAnonKey` (accounts and
+subscriptions; without them the app runs on the Free plan), and the `engiloop.signing.*` keys for release signing.
 
 Without the proot launcher the app still builds and runs, and its compatibility check reports that the engine
 cannot start on this build.
