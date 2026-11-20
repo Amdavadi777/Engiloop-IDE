@@ -9,6 +9,7 @@ import ai.engiloop.core.engine.CreateSessionRequest
 import ai.engiloop.core.engine.EngineLaunchSpec
 import ai.engiloop.core.engine.LocationRef
 import ai.engiloop.core.engine.SessionInfo
+import ai.engiloop.core.models.ModelCatalog
 import ai.engiloop.core.runtime.EngineState
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -28,6 +29,8 @@ data class AgentUiState(
     val modes: List<Pair<String, String>> = emptyList(),
     val mode: String = "build",
     val error: String? = null,
+    /** "provider/model" new sessions use; null means the engine's own default. */
+    val model: String? = null,
 )
 
 /**
@@ -43,6 +46,16 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private var events: Job? = null
 
     init {
+        // Follow the model chosen in the model hub; switch the open session too.
+        viewModelScope.launch {
+            (app as EngiLoopApplication).container.preferences.defaultModel.collect { key ->
+                val changed = _ui.value.model != key
+                _ui.update { it.copy(model = key) }
+                val ref = ModelCatalog.parseKey(key) ?: return@collect
+                val id = _ui.value.activeSessionId ?: return@collect
+                if (changed) attempt { engine.client?.switchModel(id, ref) }
+            }
+        }
         viewModelScope.launch {
             engine.state.collect { s -> if (s is EngineState.Running) onEngineReady() else { events?.cancel(); events = null } }
         }
@@ -77,7 +90,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             attempt {
                 val id = _ui.value.activeSessionId ?: client.createSession(
-                    CreateSessionRequest(agent = _ui.value.mode, location = LocationRef(guestDirectory)),
+                    CreateSessionRequest(agent = _ui.value.mode, model = ModelCatalog.parseKey(_ui.value.model), location = LocationRef(guestDirectory)),
                 ).also { s -> _ui.update { it.copy(sessions = listOf(s) + it.sessions, activeSessionId = s.id) } }.id
                 val inbox = client.prompt(id, text)
                 val messageId = (inbox["data"] as? kotlinx.serialization.json.JsonObject)?.get("id")?.toString()?.trim('"')

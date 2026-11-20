@@ -20,6 +20,14 @@ class AppPreferences(private val context: Context) {
     private val onboardingDone = booleanPreferencesKey("onboarding_done")
     private val mode = stringPreferencesKey("performance_mode")
     private val currentProject = longPreferencesKey("current_project")
+    private val model = stringPreferencesKey("default_model")
+
+    /** The model new sessions use, as "provider/model". Null lets the engine pick its default. */
+    val defaultModel: Flow<String?> = context.dataStore.data.map { it[model] }
+
+    suspend fun setDefaultModel(key: String?) = context.dataStore.edit {
+        if (key == null) it.remove(model) else it[model] = key
+    }
 
     val currentProjectId: Flow<Long?> = context.dataStore.data.map { it[currentProject] }
 
