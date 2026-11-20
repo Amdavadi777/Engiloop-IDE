@@ -23,6 +23,11 @@ object OpenCodeApi {
     const val MCP = "/api/mcp"
     const val FS_LIST = "/api/fs/list"
     const val VCS_STATUS = "/api/vcs/status"
+    const val VCS_DIFF = "/api/vcs/diff"
+
+    /** Query string that scopes a request to a project folder inside the guest. */
+    fun locationQuery(guestDirectory: String) =
+        "location%5Bdirectory%5D=" + java.net.URLEncoder.encode(guestDirectory, "UTF-8").replace("+", "%20")
 
     fun session(id: String) = "/api/session/$id"
     fun prompt(sessionId: String) = "/api/session/$sessionId/prompt"
@@ -46,6 +51,17 @@ data class ModelRef(val id: String, val providerID: String, val variant: String?
 
 @Serializable
 data class LocationRef(val directory: String)
+
+/** One entry of `/api/vcs/diff` (OpenCode `FileDiff.Info`). */
+@Serializable
+data class FileDiffInfo(
+    val file: String,
+    val patch: String = "",
+    val additions: Int = 0,
+    val deletions: Int = 0,
+    val status: String = "modified",
+    val more: Boolean? = null,
+)
 
 @Serializable
 data class CreateSessionRequest(

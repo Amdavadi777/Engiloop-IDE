@@ -8,3 +8,6 @@ captures/
 .kotlin/
 # Prebuilt proot binaries are fetched/built by CI, never committed by accident
 app/src/main/jniLibs/**/*.so
+
+# Editor bundle sources; the built bundle in app/src/main/assets/editor is committed
+editor-web/node_modules/

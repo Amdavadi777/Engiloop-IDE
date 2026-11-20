@@ -7,6 +7,7 @@ import ai.engiloop.core.engine.PermissionReplyRequest
 import ai.engiloop.core.engine.RevertStageRequest
 import ai.engiloop.core.engine.DataEnvelope
 import ai.engiloop.core.engine.EngineEvent
+import ai.engiloop.core.engine.FileDiffInfo
 import ai.engiloop.core.engine.OpenCodeApi
 import ai.engiloop.core.engine.PromptRequest
 import ai.engiloop.core.engine.ServerInfo
@@ -75,6 +76,12 @@ class OpenCodeClient(private val baseUrl: String, password: String) {
         send("POST", OpenCodeApi.revertStage(sessionId), json.encodeToString(RevertStageRequest.serializer(), RevertStageRequest(messageId)))
     suspend fun revertCommit(sessionId: String) = send("POST", OpenCodeApi.revertCommit(sessionId), "{}")
     suspend fun revertClear(sessionId: String) = send("DELETE", OpenCodeApi.revert(sessionId), null)
+
+    /** Uncommitted changes in a project (git working tree), with a unified patch per file. */
+    suspend fun workingChanges(guestDirectory: String): List<FileDiffInfo> = get(
+        OpenCodeApi.VCS_DIFF + "?mode=working&" + OpenCodeApi.locationQuery(guestDirectory),
+        DataEnvelope.serializer(ListSerializer(FileDiffInfo.serializer())),
+    ).data
 
     /** Live engine events. Unknown event types are passed through untouched, never invented. */
     fun events(): Flow<EngineEvent> = callbackFlow {

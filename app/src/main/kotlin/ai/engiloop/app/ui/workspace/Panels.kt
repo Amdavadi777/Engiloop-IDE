@@ -2,6 +2,27 @@ package ai.engiloop.app.ui.workspace
 
 import ai.engiloop.app.container
 import ai.engiloop.app.ui.projects.ProjectsViewModel
+import ai.engiloop.app.ui.editor.ChangesState
+import ai.engiloop.app.ui.editor.CodeEditor
+import ai.engiloop.app.ui.editor.EditorDoc
+import ai.engiloop.app.ui.editor.EditorHandle
+import ai.engiloop.app.ui.editor.EditorViewModel
+import ai.engiloop.core.engine.FileDiffInfo
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Difference
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
@@ -64,21 +85,111 @@ fun NotBuiltYet(feature: String, phase: Int, note: String? = null) {
 @Composable
 fun EditorPanel(modifier: Modifier = Modifier, ws: WorkspaceViewModel = viewModel()) {
     val tabs by ws.tabs.collectAsState()
-    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelTitle("Editor")
-        if (tabs.open.isNotEmpty()) {
+    val editor: EditorViewModel = viewModel()
+    val projects: ProjectsViewModel = viewModel()
+    val project by projects.current.collectAsState()
+    val doc by editor.doc.collectAsState()
+    val dirty by editor.dirty.collectAsState()
+    val cursor by editor.cursor.collectAsState()
+    val message by editor.message.collectAsState()
+    val handle = remember { EditorHandle() }
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    // Switching tabs saves the file being left first (autosave on focus change).
+    LaunchedEffect(tabs.active, reviewing) {
+        if (!reviewing) { handle.saveIfDirty(); editor.show(tabs.active) }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).padding(start = 4.dp)) { PanelTitle(if (reviewing) "Review changes" else "Editor") }
+            if (!reviewing && doc is EditorDoc.Text) {
+                IconButton(onClick = { handle.run("undo") }) { Icon(Icons.AutoMirrored.Outlined.Undo, "Undo") }
+                IconButton(onClick = { handle.run("redo") }) { Icon(Icons.AutoMirrored.Outlined.Redo, "Redo") }
+                IconButton(onClick = { handle.run("find") }) { Icon(Icons.Outlined.Search, "Find and replace") }
+                IconButton(onClick = { handle.run("goto") }) { Icon(Icons.Outlined.FormatListNumbered, "Go to line") }
+                IconButton(onClick = handle::save) { Icon(Icons.Outlined.Save, "Save (Ctrl+S)") }
+            }
+            IconButton(onClick = {
+                handle.saveIfDirty()
+                reviewing = !reviewing
+                if (reviewing) project?.let { editor.loadChanges(projects.guestPathOf(it)) }
+            }) { Icon(if (reviewing) Icons.Outlined.Code else Icons.Outlined.Difference, if (reviewing) "Back to editor" else "Review changes") }
+        }
+        if (!reviewing && tabs.open.isNotEmpty()) {
             PrimaryScrollableTabRow(selectedTabIndex = tabs.open.indexOf(tabs.active).coerceAtLeast(0), edgePadding = 0.dp) {
                 tabs.open.forEach { f ->
                     Tab(selected = f == tabs.active, onClick = { ws.activate(f) }, text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(f.name, maxLines = 1)
-                            IconButton(onClick = { ws.close(f) }, modifier = Modifier.size(24.dp)) { Icon(Icons.Outlined.Close, "Close ${f.name}", Modifier.size(14.dp)) }
+                            Text((if (f.path in dirty) "● " else "") + f.name, maxLines = 1)
+                            IconButton(onClick = { if (f == tabs.active) handle.saveIfDirty(); ws.close(f) }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Outlined.Close, "Close ${f.name}", Modifier.size(14.dp))
+                            }
                         }
                     })
                 }
             }
         }
-        NotBuiltYet("The code editor", 8, "Files you open from the explorer appear as tabs here.")
+        message?.let { m ->
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(m, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                TextButton(onClick = editor::clearMessage) { Text("Dismiss") }
+            }
+        }
+        if (reviewing && doc !is EditorDoc.Diff && doc !is EditorDoc.Patch && doc !is EditorDoc.Loading) {
+            ChangesList(editor, onOpen = { change -> project?.let { editor.review(projects.dirOf(it), change) } })
+            return@Column
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val d = doc
+            when (d) {
+                EditorDoc.Empty -> Column(Modifier.padding(12.dp)) {
+                    Text("Open a file from the Files panel to edit it.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                EditorDoc.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                is EditorDoc.Problem -> Text(d.message, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                is EditorDoc.Patch -> SelectionContainer {
+                    Text(d.patch, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), style = CodeTextStyle)
+                }
+                else -> Unit
+            }
+            // The WebView stays alive across tabs so switching files is instant.
+            if (d is EditorDoc.Text || d is EditorDoc.Diff || d == EditorDoc.Loading) {
+                CodeEditor(d, dark, editor, handle, Modifier.fillMaxSize())
+            }
+        }
+        if (reviewing && (doc is EditorDoc.Diff || doc is EditorDoc.Patch)) {
+            TextButton(onClick = { editor.show(null) }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Back to changed files") }
+        } else if (doc is EditorDoc.Text) {
+            Text("Ln ${cursor.first}, Col ${cursor.second}  ·  UTF-8", Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ChangesList(editor: EditorViewModel, onOpen: (FileDiffInfo) -> Unit) {
+    val changes by editor.changes.collectAsState()
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (val c = changes) {
+            ChangesState.Idle -> Text("Open a project to review its changes.", style = MaterialTheme.typography.bodySmall)
+            ChangesState.Loading -> CircularProgressIndicator()
+            is ChangesState.Failed -> Text(c.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            is ChangesState.Loaded -> if (c.files.isEmpty()) {
+                Text("No uncommitted changes.", style = MaterialTheme.typography.bodySmall)
+            } else LazyColumn {
+                items(c.files, key = { it.file }) { f ->
+                    Row(Modifier.fillMaxWidth().clickable { onOpen(f) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(f.file, Modifier.weight(1f), style = CodeTextStyle, maxLines = 1)
+                        Text(f.status.replaceFirstChar { it.uppercase() } + "  ", style = MaterialTheme.typography.labelSmall)
+                        Text("+${f.additions}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(" -${f.deletions}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -179,7 +290,7 @@ fun BottomPanel(modifier: Modifier = Modifier, tab: BottomTab, onSelect: (Bottom
                 BottomTab.GIT -> NotBuiltYet("Git changes", 11)
                 BottomTab.BUILD -> NotBuiltYet("Build results", 11)
                 BottomTab.LOGS -> EngineLog()
-                BottomTab.PROBLEMS -> NotBuiltYet("Problems", 8, "Diagnostics come from language servers with the editor.")
+                BottomTab.PROBLEMS -> NotBuiltYet("Problems", 11, "The engine runs language servers, but its HTTP API does not expose their diagnostics yet.")
                 BottomTab.OUTPUT -> NotBuiltYet("Run output", 11)
             }
         }
