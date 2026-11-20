@@ -3,6 +3,7 @@ package ai.engiloop.app.ui.onboarding
 import ai.engiloop.app.container
 import ai.engiloop.core.runtime.ComponentState
 import ai.engiloop.core.runtime.ManifestValidator
+import ai.engiloop.core.storage.StoragePlan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +36,13 @@ fun RuntimeSetupScreen(onFinish: () -> Unit) {
     val installer = LocalContext.current.container.installer
     val manifest = installer.manifest
     val states by installer.states.collectAsState(initial = emptyMap())
-    val problems = remember { ManifestValidator.problems(manifest) }
+    val context = LocalContext.current
+    val problems = remember(states) {
+        val free = android.os.StatFs(context.filesDir.path).availableBytes
+        val missing = installer.missing()
+        ManifestValidator.problems(manifest) + if (StoragePlan.hasRoom(missing, free)) emptyList()
+        else listOf("Not enough free storage: ${mb(StoragePlan.requiredBytes(missing))} needed, ${mb(free)} free.")
+    }
     val allVerified = manifest.components.all { states[it.id] is ComponentState.Verified }
     val busy = states.values.any { it is ComponentState.Downloading || it is ComponentState.Verifying || it is ComponentState.Extracting }
 
@@ -78,7 +85,7 @@ fun RuntimeSetupScreen(onFinish: () -> Unit) {
                 }
             }
 
-            if (problems.isNotEmpty()) {
+            if (problems.isNotEmpty() && !busy && !allVerified) {
                 Text("Install is not available yet", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                 problems.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
             }

@@ -2,6 +2,7 @@ package ai.engiloop.app.ui.workspace
 
 import ai.engiloop.app.container
 import ai.engiloop.app.diagnostics.DiagnosticsScreen
+import ai.engiloop.app.ui.storage.StorageScreen
 import ai.engiloop.core.runtime.EngineState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.outlined.ViewSidebar
@@ -77,8 +79,13 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     var showBottom by rememberSaveable { mutableStateOf(false) }
     var pane by rememberSaveable { mutableStateOf(Pane.AGENT) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
+    var storage by rememberSaveable { mutableStateOf(false) }
     if (diagnostics) {
         Box(Modifier.safeDrawingPadding()) { DiagnosticsScreen(onClose = { diagnostics = false }) }
+        return
+    }
+    if (storage) {
+        Box(Modifier.safeDrawingPadding()) { StorageScreen(onClose = { storage = false }) }
         return
     }
 
@@ -94,6 +101,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                         IconButton(onClick = { showBottom = !showBottom }) { Icon(Icons.Outlined.WebAsset, "Toggle bottom panel") }
                         IconButton(onClick = { showRight = !showRight }) { Icon(Icons.Outlined.VerticalSplit, "Toggle files panel") }
                     }
+                    IconButton(onClick = { storage = true }) { Icon(Icons.Outlined.Storage, "Storage") }
                     IconButton(onClick = { diagnostics = true }) { Icon(Icons.Outlined.MonitorHeart, "Device diagnostics") }
                     IconButton(onClick = {}, enabled = false) { Icon(Icons.Outlined.Settings, "Settings (not built yet)") }
                 },

@@ -47,6 +47,19 @@ class RuntimeInstaller(context: Context, private val paths: RuntimePaths) {
         paths.runtimeRoot.listFiles { f -> f.name.endsWith(".staging") }?.forEach { it.deleteRecursively() }
     }
 
+    /** Version recorded at install time, or null. A different version than the manifest means an update is available. */
+    fun installedVersion(id: String): String? =
+        paths.componentMarker(id).takeIf { it.exists() }?.readLines()?.firstOrNull()
+
+    fun missing() = manifest.components.filterNot(::isInstalled)
+
+    /** Deletes the runtime (Ubuntu, engine, partial downloads). Projects and agent data are kept. */
+    fun removeRuntime() {
+        cancel()
+        paths.runtimeRoot.deleteRecursively()
+        paths.prootTmp.deleteRecursively()
+    }
+
     fun isInstalled(c: ai.engiloop.core.runtime.RuntimeComponent): Boolean {
         val marker = paths.componentMarker(c.id)
         return marker.exists() && marker.readLines().getOrNull(1) == c.sha256 && paths.componentDir(c.id).isDirectory
