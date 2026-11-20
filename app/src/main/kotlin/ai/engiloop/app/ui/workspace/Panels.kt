@@ -1,6 +1,10 @@
 package ai.engiloop.app.ui.workspace
 
+import ai.engiloop.app.container
 import ai.engiloop.app.ui.projects.ProjectsViewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -174,8 +178,20 @@ fun BottomPanel(modifier: Modifier = Modifier, tab: BottomTab, onSelect: (Bottom
                 BottomTab.TERMINAL -> NotBuiltYet("The terminal", 11)
                 BottomTab.GIT -> NotBuiltYet("Git changes", 11)
                 BottomTab.BUILD -> NotBuiltYet("Build results", 11)
-                else -> NotBuiltYet(tab.label, 7)
+                BottomTab.LOGS -> EngineLog()
+                BottomTab.PROBLEMS -> NotBuiltYet("Problems", 8, "Diagnostics come from language servers with the editor.")
+                BottomTab.OUTPUT -> NotBuiltYet("Run output", 11)
             }
         }
     }
+}
+
+/** Live tail of the engine's own console output (refreshes every second while visible). */
+@Composable
+private fun EngineLog() {
+    val engine = LocalContext.current.container.engine
+    var lines by remember { mutableStateOf(engine.recentLog()) }
+    LaunchedEffect(Unit) { while (true) { lines = engine.recentLog(); kotlinx.coroutines.delay(1000) } }
+    if (lines.isEmpty()) Text("No engine output yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LazyColumn { items(lines) { Text(it, style = CodeTextStyle) } }
 }
