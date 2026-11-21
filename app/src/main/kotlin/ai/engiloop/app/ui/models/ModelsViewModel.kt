@@ -55,6 +55,8 @@ class ModelsViewModel(app: Application) : AndroidViewModel(app) {
     val engineState: StateFlow<EngineState> = engine.state
     private var poll: Job? = null
 
+    fun startEngine() = engine.start()
+
     init {
         // Reload when the engine starts, and whenever it announces a catalogue change
         // (new credential, plugin models). collectLatest drops the old stream on restart.

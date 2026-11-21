@@ -63,7 +63,11 @@ class EngineController(
         }
 
         _state.value = EngineState.Starting
-        ContextCompat.startForegroundService(context, Intent(context, EngineService::class.java))
+        runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, EngineService::class.java))
+        }.onFailure { e ->
+            synchronized(log) { log.addLast("[engiloop] Note: foreground service deferred: ${e.message}") }
+        }
         scope.launch(Dispatchers.IO) {
             paths.ensureDirs()
             val secret = ByteArray(24).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
@@ -158,11 +162,13 @@ class EngineController(
             fail(null, "Could not start the runtime launcher: ${it.message}")
             return false
         }
-        p.inputStream.bufferedReader().forEachLine { line ->
-            synchronized(log) { log.addLast(line); while (log.size > LOG_LINES) log.removeFirst() }
-            if (line.isNotBlank()) _state.value = EngineState.Provisioning(line.take(160))
+        runCatching {
+            p.inputStream.bufferedReader().forEachLine { line ->
+                synchronized(log) { log.addLast(line); while (log.size > LOG_LINES) log.removeFirst() }
+                if (line.isNotBlank()) _state.value = EngineState.Provisioning(line.take(160))
+            }
         }
-        val exit = p.waitFor()
+        val exit = runCatching { p.waitFor() }.getOrDefault(1)
         if (exit != 0) { fail(exit, "Setting up the Linux userland failed. Check the network and retry."); return false }
         return true
     }
@@ -176,7 +182,7 @@ class EngineController(
         client = null
         password = null
         _state.value = EngineState.NotInstalled
-        context.stopService(Intent(context, EngineService::class.java))
+        runCatching { context.stopService(Intent(context, EngineService::class.java)) }
     }
 
     private suspend fun waitUntilHealthy(spec: EngineLaunchSpec, secret: String, p: Process) {
@@ -202,7 +208,7 @@ class EngineController(
         client = null
         val tail = synchronized(log) { log.joinToString("\n") }
         _state.value = EngineState.Crashed(exit, "$message\n$tail".trim())
-        context.stopService(Intent(context, EngineService::class.java))
+        runCatching { context.stopService(Intent(context, EngineService::class.java)) }
     }
 
     private fun pumpLog(p: Process) {

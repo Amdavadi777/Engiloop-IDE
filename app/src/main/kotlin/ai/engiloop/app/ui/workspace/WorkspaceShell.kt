@@ -152,7 +152,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                     }
                 },
                 actions = {
-                    AssistChip(onClick = {}, label = { Text(engineLabel(engine)) })
+                    AssistChip(onClick = { modelsOpen = true }, label = { Text(engineLabel(engine)) })
                     IconButton(onClick = { agentVm.newSession(); ws.showPane(Pane.AGENT) }) { Icon(Icons.Outlined.AddComment, "New session") }
                     IconButton(onClick = { ws.openTerminal(wide) }) { Icon(Icons.Outlined.Terminal, "Terminal") }
                     if (wide) {

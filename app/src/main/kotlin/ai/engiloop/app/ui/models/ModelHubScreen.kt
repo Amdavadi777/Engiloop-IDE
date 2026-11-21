@@ -58,6 +58,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -84,8 +89,82 @@ fun ModelHubScreen(onClose: () -> Unit, vm: ModelsViewModel = viewModel()) {
                 IconButton(onClick = vm::refresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
         }
         if (engine !is EngineState.Running) {
-            Text("The engine is not running. Providers and models come from the engine, so start it from the Agent panel first.",
-                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            when (engine) {
+                                EngineState.Starting -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                is EngineState.Provisioning -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                else -> Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(
+                                text = when (val e = engine) {
+                                    is EngineState.Running -> "Engine running"
+                                    EngineState.Starting -> "Starting local engine…"
+                                    is EngineState.Provisioning -> "Setting up Linux userland: ${e.lastLine}"
+                                    is EngineState.Crashed -> "Engine stopped (exit ${e.exitCode ?: 1})"
+                                    is EngineState.Unsupported -> "Engine not supported: ${e.reason}"
+                                    EngineState.NotInstalled -> "Local engine is idle"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            "The OpenCode engine manages API keys, model connections, and tools on this device. Start it to configure and select models.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            when (engine) {
+                                EngineState.Starting, is EngineState.Provisioning -> {
+                                    Text("Initializing environment, please wait…", style = MaterialTheme.typography.bodySmall)
+                                }
+                                else -> {
+                                    Button(onClick = vm::startEngine) {
+                                        Text(if (engine is EngineState.Crashed) "Restart engine" else "Start engine")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text("Supported Providers", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Once the engine is active, you can connect accounts and API keys for:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                val popularProviders = listOf(
+                    "Anthropic Claude" to "Claude 3.7 Sonnet, Claude 3.5 Haiku",
+                    "OpenAI" to "GPT-4o, GPT-4.5, o3-mini, o1",
+                    "Google Gemini" to "Gemini 2.5 Pro, Gemini 2.5 Flash",
+                    "DeepSeek" to "DeepSeek-V3, DeepSeek-R1",
+                    "Ollama" to "Local and self-hosted models",
+                    "OpenRouter / Groq / Mistral" to "Fast cloud inference, custom endpoints",
+                )
+
+                popularProviders.forEach { (name, models) ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                            Text(models, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             return@Column
         }
         PrimaryTabRow(selectedTabIndex = tab) {

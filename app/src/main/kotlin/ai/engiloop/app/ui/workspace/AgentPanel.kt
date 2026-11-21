@@ -73,21 +73,33 @@ fun AgentPanel(
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             PanelTitle("Agent")
-            TextButton(onClick = onOpenModels) {
-                Icon(Icons.Outlined.Tune, contentDescription = null, Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Models", style = MaterialTheme.typography.labelMedium)
-            }
+            AssistChip(
+                onClick = onOpenModels,
+                label = { Text("Model: ${ui.model ?: "Default"}", maxLines = 1) },
+                trailingIcon = { Icon(Icons.Outlined.Tune, "Configure models and providers", Modifier.size(14.dp)) },
+            )
         }
         when (val s = engine) {
             is EngineState.Running -> RunningAgent(s, ui, vm, project?.let(projects::guestPathOf), onOpenModels)
-            EngineState.Starting -> Text("Starting the OpenCode engine…")
+            EngineState.Starting -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Starting OpenCode engine…", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Text("Starting Linux guest userland and initializing agent socket…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onOpenModels) { Text("Models & Providers") }
+            }
             is EngineState.Provisioning -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("First run: installing git and ripgrep into the Linux userland. This happens once.")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Setting up Linux userland…", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Text("First run: installing git, ripgrep, and certificates. This happens once.", style = MaterialTheme.typography.bodySmall)
                 Text(s.lastLine, style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onOpenModels) { Text("Models & Providers") }
             }
             EngineState.NotInstalled -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("The engine is not running. If the runtime is installed, start it here.")
+                Text("The engine is not running. Start it to chat with the agent and run tasks.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = vm::startEngine) { Text("Start engine") }
                     OutlinedButton(onClick = onOpenModels) { Text("Models & Providers") }
@@ -95,7 +107,7 @@ fun AgentPanel(
             }
             is EngineState.Unsupported -> Text(s.reason, color = MaterialTheme.colorScheme.error)
             is EngineState.Crashed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("The engine stopped${s.exitCode?.let { " (exit $it)" } ?: ""}.", color = MaterialTheme.colorScheme.error)
+                Text("The engine stopped${s.exitCode?.let { " (exit $it)" } ?: ""}.", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                 Text(s.lastLog, style = CodeTextStyle, modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = vm::startEngine) { Text("Restart engine") }
