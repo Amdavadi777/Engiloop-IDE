@@ -36,13 +36,12 @@ data class EngineLaunchSpec(
         "-b", "$engineDir:$GUEST_ENGINE_DIR",
         "-b", "$projectsDir:$GUEST_WORKSPACE",
         "-b", "$homeDir:$GUEST_HOME",
-        "-U", "LD_LIBRARY_PATH",
         "-w", workdir,
     ) + guestArgs
 
     /** Starts the official OpenCode server, reachable only from this device. */
     fun command(): List<String> = guest(
-        listOf("$GUEST_ENGINE_DIR/bin/opencode", "serve", "--hostname", HOST, "--port", port.toString()),
+        listOf("/usr/bin/env", "-u", "LD_LIBRARY_PATH", "$GUEST_ENGINE_DIR/bin/opencode", "serve", "--hostname", HOST, "--port", port.toString()),
     )
 
     /** One-time setup of the fresh userland (DNS, apt under proot, git, ripgrep). */
@@ -90,6 +89,7 @@ object Provisioning {
      */
     val SCRIPT = """
         set -eu
+        unset LD_LIBRARY_PATH 2>/dev/null || true
         : > /etc/resolv.conf
         for ns in ${'$'}{ENGILOOP_NAMESERVERS:-1.1.1.1 8.8.8.8}; do echo "nameserver ${'$'}ns" >> /etc/resolv.conf; done
         grep -q localhost /etc/hosts 2>/dev/null || printf '127.0.0.1 localhost\n::1 localhost\n' > /etc/hosts
