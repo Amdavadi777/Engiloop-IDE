@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import java.io.File
 
 class EngiLoopApplication : Application() {
     lateinit var container: AppContainer
@@ -22,10 +23,14 @@ class EngiLoopApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) {
-            // Catch disk and network work on the main thread during development.
-            android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder().detectDiskWrites().detectNetwork().penaltyLog().build())
-            android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder().detectLeakedClosableObjects().detectCleartextNetwork().penaltyLog().build())
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                android.util.Log.e("EngiLoopCrash", "CRASH on thread ${thread.name}", throwable)
+                val crashFile = File(filesDir, "last_crash.txt")
+                crashFile.writeText("Crash on ${thread.name}:\n" + throwable.stackTraceToString())
+            } catch (_: Exception) {}
+            defaultHandler?.uncaughtException(thread, throwable)
         }
         container = AppContainer(this)
     }

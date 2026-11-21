@@ -12,9 +12,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
 /**
- * Keeps the app process in the foreground while the engine runs, so Android's background
- * limits do not kill an agent in the middle of editing files. The process itself is
- * owned by [EngineController].
+ * Keeps the app process alive and holds a wake-lock while the engine runs,
+ * preventing OEM battery managers from suspending background tasks.
  */
 class EngineService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -30,9 +29,15 @@ class EngineService : Service() {
                 acquire(6 * 60 * 60 * 1000L) // 6 hours safety timeout
             }
         }
+        promoteToForeground()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promoteToForeground()
+        return START_NOT_STICKY
+    }
+
+    private fun promoteToForeground() {
         runCatching {
             val nm = getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Engine", NotificationManager.IMPORTANCE_LOW))
@@ -43,11 +48,10 @@ class EngineService : Service() {
                 .setOngoing(true)
                 .build()
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             } else 0
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
         }
-        return START_NOT_STICKY
     }
 
     override fun onDestroy() {

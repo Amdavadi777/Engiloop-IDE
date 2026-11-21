@@ -63,27 +63,26 @@ class EngineController(
         }
 
         _state.value = EngineState.Starting
-        runCatching {
-            ContextCompat.startForegroundService(context, Intent(context, EngineService::class.java))
-        }.onFailure { e ->
-            synchronized(log) { log.addLast("[engiloop] Note: foreground service deferred: ${e.message}") }
-        }
         scope.launch(Dispatchers.IO) {
-            paths.ensureDirs()
-            val secret = ByteArray(24).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
-            val spec = spec(port = ServerSocket(0).use { it.localPort }, password = secret)
-            if (!File(rootfs, Provisioning.MARKER).exists() && !provision(spec)) return@launch
-            installAgentModes()
-            applySafeMode()
-            _state.value = EngineState.Starting
-            val started = runCatching { processFor(spec, spec.command()) }.getOrElse {
-                fail(null, "Could not start the runtime launcher: ${it.message}")
-                return@launch
+            try {
+                paths.ensureDirs()
+                val secret = ByteArray(24).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+                val spec = spec(port = ServerSocket(0).use { it.localPort }, password = secret)
+                if (!File(rootfs, Provisioning.MARKER).exists() && !provision(spec)) return@launch
+                installAgentModes()
+                applySafeMode()
+                _state.value = EngineState.Starting
+                val started = runCatching { processFor(spec, spec.command()) }.getOrElse {
+                    fail(null, "Could not start the runtime launcher: ${it.message}")
+                    return@launch
+                }
+                process = started
+                password = secret
+                launch { pumpLog(started) }
+                waitUntilHealthy(spec, secret, started)
+            } catch (t: Throwable) {
+                fail(null, "Engine startup error: ${t.message ?: t::class.java.simpleName}\n${t.stackTraceToString()}")
             }
-            process = started
-            password = secret
-            launch { pumpLog(started) }
-            waitUntilHealthy(spec, secret, started)
         }
     }
 
@@ -139,21 +138,30 @@ class EngineController(
         GuestResult(if (finished) p.exitValue() else null, out.toString().trim(), System.currentTimeMillis() - started)
     }
 
-    private fun processFor(spec: EngineLaunchSpec, cmd: List<String>): Process =
-        ProcessBuilder(cmd).redirectErrorStream(true).apply {
+    private fun processFor(spec: EngineLaunchSpec, cmd: List<String>): Process {
+        val wrappedCmd = listOf(
+            "/system/bin/sh",
+            "-c",
+            "export LD_LIBRARY_PATH=\"\$1\"; shift; exec \"\$@\"",
+            "sh",
+            spec.nativeLibraryDir,
+        ) + cmd
+        return ProcessBuilder(wrappedCmd).redirectErrorStream(true).apply {
             environment().apply {
                 spec.environmentToRemove().forEach { remove(it) }
                 putAll(spec.environment(nameservers()))
             }
         }.start()
+    }
 
     /** Android's current DNS servers, so the guest resolves names the same way the device does. */
-    private fun nameservers(): List<String> {
+    private fun nameservers(): List<String> = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        val servers = cm.getLinkProperties(cm.activeNetwork)?.dnsServers.orEmpty()
+        val network = cm?.activeNetwork ?: return Provisioning.FALLBACK_NAMESERVERS
+        val servers = cm.getLinkProperties(network)?.dnsServers.orEmpty()
             .mapNotNull { it.hostAddress?.substringBefore('%') }
-        return servers.ifEmpty { Provisioning.FALLBACK_NAMESERVERS }
-    }
+        servers.ifEmpty { Provisioning.FALLBACK_NAMESERVERS }
+    }.getOrDefault(Provisioning.FALLBACK_NAMESERVERS)
 
     /** Runs the one-time userland setup and streams its real output into the state. */
     private fun provision(spec: EngineLaunchSpec): Boolean {
@@ -194,6 +202,7 @@ class EngineController(
             if (info != null) {
                 client = candidate
                 _state.value = EngineState.Running(spec.baseUrl, info.version)
+                runCatching { context.startService(Intent(context, EngineService::class.java)) }
                 val exit = p.waitFor()
                 if (process === p) fail(exit, "The engine stopped.")
                 return

@@ -36,11 +36,7 @@
         <service
             android:name=".engine.EngineService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs the user's local AI coding agent engine while a task is in progress." />
-        </service>
+            android:foregroundServiceType="dataSync" />
 
         <!-- WorkManager's foreground downloads need the dataSync type on Android 14+. -->
         <service
