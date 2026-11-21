@@ -33,6 +33,7 @@ data class EngineLaunchSpec(
         "-b", "/dev",
         "-b", "/proc",
         "-b", "/sys",
+        "-b", "$prootTmpDir:/tmp",
         "-b", "$engineDir:$GUEST_ENGINE_DIR",
         "-b", "$projectsDir:$GUEST_WORKSPACE",
         "-b", "$homeDir:$GUEST_HOME",
@@ -55,6 +56,9 @@ data class EngineLaunchSpec(
         "LANG" to "C.UTF-8",
         "TERM" to "xterm-256color",
         "DEBIAN_FRONTEND" to "noninteractive",
+        "TMPDIR" to "/tmp",
+        "TEMP" to "/tmp",
+        "TMP" to "/tmp",
         "ENGILOOP_NAMESERVERS" to nameservers.joinToString(" "),
         // The engine requires this password for every API call (HTTP basic auth, user "opencode").
         "OPENCODE_PASSWORD" to password,
@@ -63,7 +67,7 @@ data class EngineLaunchSpec(
     )
 
     /** Variables Android sets for the app process that would confuse a glibc guest. */
-    fun environmentToRemove(): List<String> = listOf("LD_PRELOAD")
+    fun environmentToRemove(): List<String> = listOf("LD_PRELOAD", "TMPDIR", "TEMP", "TMP")
 
     val baseUrl get() = "http://$HOST:$port"
 
@@ -90,11 +94,17 @@ object Provisioning {
     val SCRIPT = """
         set -eu
         unset LD_LIBRARY_PATH 2>/dev/null || true
+        export TMPDIR=/tmp
+        export TEMP=/tmp
+        export TMP=/tmp
+        mkdir -p /tmp
+        chmod 1777 /tmp
         : > /etc/resolv.conf
         for ns in ${'$'}{ENGILOOP_NAMESERVERS:-1.1.1.1 8.8.8.8}; do echo "nameserver ${'$'}ns" >> /etc/resolv.conf; done
         grep -q localhost /etc/hosts 2>/dev/null || printf '127.0.0.1 localhost\n::1 localhost\n' > /etc/hosts
         echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/01-engiloop-proot
         echo 'Dpkg::Use-Pty "0";' >> /etc/apt/apt.conf.d/01-engiloop-proot
+        dpkg --configure -a || true
         apt-get update
         apt-get install -y --no-install-recommends ca-certificates git ripgrep openssh-client less
         apt-get clean
