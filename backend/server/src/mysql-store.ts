@@ -1,3 +1,5 @@
+// MySQL / MariaDB store (cPanel, aaPanel, phpMyAdmin hosting). Same behaviour as PgStore.
+// All times are stored in UTC (see mysqlPool), whatever the server's time zone is.
 import { randomUUID } from "node:crypto";
 import mysql, { type Pool } from "mysql2/promise";
 import type { EntitlementRow } from "./entitlement.ts";
@@ -68,7 +70,7 @@ export class MysqlStore implements Store {
     const conn = await this.pool.getConnection();
     try {
       await conn.beginTransaction();
-      const [rows] = await conn.execute<any[]>("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > NOW() FOR UPDATE", [oldHash]);
+      const [rows] = await conn.execute<any[]>("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ? FOR UPDATE", [oldHash, new Date()]);
       const userId: string | undefined = rows[0]?.user_id;
       if (userId) {
         await conn.execute("DELETE FROM sessions WHERE token_hash = ?", [oldHash]);
@@ -125,11 +127,12 @@ export class MysqlStore implements Store {
   async putEntitlement(userId: string, row: EntitlementRow, purchaseToken: string): Promise<void> {
     await this.pool.execute(
       `INSERT INTO entitlements (user_id, tier, product_id, state, expires_at, auto_renewing, purchase_token, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+       VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))
        ON DUPLICATE KEY UPDATE tier = VALUES(tier), product_id = VALUES(product_id), state = VALUES(state),
          expires_at = VALUES(expires_at), auto_renewing = VALUES(auto_renewing),
-         purchase_token = VALUES(purchase_token), updated_at = NOW()`,
-      [userId, row.tier, row.product_id, row.state, row.expires_at, row.auto_renewing ? 1 : 0, purchaseToken],
+         purchase_token = VALUES(purchase_token), updated_at = UTC_TIMESTAMP(3)`,
+      // DATETIME columns don't accept ISO strings like "2026-12-20T00:00:00.000Z", so pass a Date.
+      [userId, row.tier, row.product_id, row.state, row.expires_at ? new Date(row.expires_at) : null, row.auto_renewing ? 1 : 0, purchaseToken],
     );
   }
 
@@ -188,7 +191,7 @@ export async function migrateMysql(pool: Pool, log: (m: string) => void = () => 
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`,
 
     `CREATE TABLE IF NOT EXISTS purchases (
-      purchase_token VARCHAR(255) PRIMARY KEY,
+      purchase_token VARCHAR(1024) CHARACTER SET ascii PRIMARY KEY,
       user_id VARCHAR(36) NOT NULL,
       product_id VARCHAR(255) NOT NULL,
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -210,4 +213,9 @@ export async function migrateMysql(pool: Pool, log: (m: string) => void = () => 
     await pool.query(sql);
   }
   log("MySQL schema checked and ready.");
+}
+
+/** A pool that reads and writes DATETIME values as UTC, so a server in another time zone (e.g. IST) can't shift expiry times. */
+export function mysqlPool(url: string): Pool {
+  return mysql.createPool({ uri: url.replace(/^mysql2:/, "mysql:"), timezone: "Z", connectionLimit: 10 });
 }

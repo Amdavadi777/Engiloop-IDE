@@ -142,6 +142,20 @@ journalctl -u engiloop-backend -f
 
 Backups: `deploy/backup.sh host`, using the same cron line as option A but with `host` instead of `docker`.
 
+## Option C: MySQL or MariaDB (cPanel, aaPanel, phpMyAdmin hosting)
+
+The server also works with MySQL 8 or MariaDB 10.6 and later instead of PostgreSQL. It picks the database from the URL.
+
+1. Create a database and a user in your panel, for example `engiloop`.
+2. Set the URL in `.env` (or `/etc/engiloop/backend.env`):
+   ```
+   DATABASE_URL=mysql://engiloop_user:PASSWORD@127.0.0.1:3306/engiloop
+   ```
+   URL-encode special characters in the password (`@` becomes `%40`).
+3. Start the server as in option B (`npm ci --omit=dev`, then the systemd unit, or your panel's Node.js app manager with `node src/main.ts`). It creates the tables at start. You can also import `server/engiloop_mysql.sql` in phpMyAdmin first.
+
+Times are stored in UTC, so it doesn't matter which time zone the MySQL server uses. Back up the database with your panel's backup tool or `mysqldump`.
+
 ## 6. Google Play setup (you)
 
 None of this can be done from the code. Each step needs your accounts.
@@ -214,6 +228,7 @@ npm ci
 npm test                    # 26 tests, using the in-memory store
 npm run typecheck
 TEST_DATABASE_URL=postgres://user:pass@127.0.0.1:5432/throwaway npm test   # also runs every API test on PostgreSQL (wipes that database)
+TEST_MYSQL_URL=mysql://root:pass@127.0.0.1:3306/throwaway npm test          # same on MySQL / MariaDB
 ```
 
 **Verified:**
