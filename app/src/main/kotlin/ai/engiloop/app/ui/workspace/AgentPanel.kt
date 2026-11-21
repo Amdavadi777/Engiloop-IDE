@@ -27,7 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,15 +60,27 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
-fun AgentPanel(modifier: Modifier = Modifier, vm: AgentViewModel = viewModel(), projects: ProjectsViewModel = viewModel()) {
+fun AgentPanel(
+    modifier: Modifier = Modifier,
+    vm: AgentViewModel = viewModel(),
+    projects: ProjectsViewModel = viewModel(),
+    onOpenModels: () -> Unit = {},
+) {
     val project by projects.current.collectAsState()
     val engine by vm.engineState.collectAsState()
     val ui by vm.ui.collectAsState()
 
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PanelTitle("Agent")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            PanelTitle("Agent")
+            TextButton(onClick = onOpenModels) {
+                Icon(Icons.Outlined.Tune, contentDescription = null, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Models", style = MaterialTheme.typography.labelMedium)
+            }
+        }
         when (val s = engine) {
-            is EngineState.Running -> RunningAgent(s, ui, vm, project?.let(projects::guestPathOf))
+            is EngineState.Running -> RunningAgent(s, ui, vm, project?.let(projects::guestPathOf), onOpenModels)
             EngineState.Starting -> Text("Starting the OpenCode engine…")
             is EngineState.Provisioning -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("First run: installing git and ripgrep into the Linux userland. This happens once.")
@@ -72,28 +88,39 @@ fun AgentPanel(modifier: Modifier = Modifier, vm: AgentViewModel = viewModel(), 
             }
             EngineState.NotInstalled -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("The engine is not running. If the runtime is installed, start it here.")
-                Button(onClick = vm::startEngine) { Text("Start engine") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::startEngine) { Text("Start engine") }
+                    OutlinedButton(onClick = onOpenModels) { Text("Models & Providers") }
+                }
             }
             is EngineState.Unsupported -> Text(s.reason, color = MaterialTheme.colorScheme.error)
             is EngineState.Crashed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("The engine stopped${s.exitCode?.let { " (exit $it)" } ?: ""}.", color = MaterialTheme.colorScheme.error)
                 Text(s.lastLog, style = CodeTextStyle, modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
-                Button(onClick = vm::startEngine) { Text("Restart engine") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::startEngine) { Text("Restart engine") }
+                    OutlinedButton(onClick = onOpenModels) { Text("Models & Providers") }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentViewModel, directory: String?) {
+private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentViewModel, directory: String?, onOpenModels: () -> Unit) {
     var prompt by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(ui.chat.items.size) { if (ui.chat.items.isNotEmpty()) list.animateScrollToItem(ui.chat.items.size - 1) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("OpenCode ${s.version} on this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text("Model: ${ui.model ?: "engine default"}. Change it under More > Models and providers.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("OpenCode ${s.version} on this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            AssistChip(
+                onClick = onOpenModels,
+                label = { Text("Model: ${ui.model ?: "Default"}", maxLines = 1) },
+                trailingIcon = { Icon(Icons.Outlined.Tune, "Change model", Modifier.size(14.dp)) },
+            )
+        }
         if (ui.modes.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ui.modes.forEach { (id, label) -> FilterChip(selected = ui.mode == id, onClick = { vm.setMode(id) }, label = { Text(label) }) }

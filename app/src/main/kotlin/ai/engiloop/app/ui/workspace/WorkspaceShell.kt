@@ -181,7 +181,8 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             val openProjects = { projectsOpen = true }
-            if (wide) WideWorkspace(layout, ws, openProjects) else CompactWorkspace(layout.pane, ws, openProjects)
+            val openModels = { modelsOpen = true }
+            if (wide) WideWorkspace(layout, ws, openProjects, openModels) else CompactWorkspace(layout.pane, ws, openProjects, openModels)
         }
     }
 }
@@ -199,11 +200,11 @@ private fun CompactNav(current: Pane, onSelect: (Pane) -> Unit) {
 }
 
 @Composable
-private fun CompactWorkspace(pane: Pane, ws: WorkspaceViewModel, onOpenProjects: () -> Unit) {
+private fun CompactWorkspace(pane: Pane, ws: WorkspaceViewModel, onOpenProjects: () -> Unit, onOpenModels: () -> Unit) {
     val holder = rememberSaveableStateHolder()
     holder.SaveableStateProvider(pane.name) {
         when (pane) {
-            Pane.AGENT -> AgentPanel()
+            Pane.AGENT -> AgentPanel(onOpenModels = onOpenModels)
             Pane.EDITOR -> EditorPanel(ws = ws)
             Pane.FILES -> FilesPanel(onOpenProjects = onOpenProjects, onOpenFile = ws::openFile)
             Pane.TERMINAL -> TerminalPanel()
@@ -212,12 +213,15 @@ private fun CompactWorkspace(pane: Pane, ws: WorkspaceViewModel, onOpenProjects:
 }
 
 @Composable
-private fun WideWorkspace(layout: LayoutState, ws: WorkspaceViewModel, onOpenProjects: () -> Unit) {
+private fun WideWorkspace(layout: LayoutState, ws: WorkspaceViewModel, onOpenProjects: () -> Unit, onOpenModels: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surface
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
             if (layout.showLeft) {
-                AgentPanel(Modifier.width(layout.leftWidthDp.dp).fillMaxHeight().background(surface))
+                AgentPanel(
+                    Modifier.width(layout.leftWidthDp.dp).fillMaxHeight().background(surface),
+                    onOpenModels = onOpenModels,
+                )
                 Divider(vertical = true, onDragDp = ws::resizeLeft)
             }
             EditorPanel(Modifier.weight(1f), ws = ws)

@@ -36,6 +36,7 @@ data class EngineLaunchSpec(
         "-b", "$engineDir:$GUEST_ENGINE_DIR",
         "-b", "$projectsDir:$GUEST_WORKSPACE",
         "-b", "$homeDir:$GUEST_HOME",
+        "-U", "LD_LIBRARY_PATH",
         "-w", workdir,
     ) + guestArgs
 
@@ -58,10 +59,12 @@ data class EngineLaunchSpec(
         "ENGILOOP_NAMESERVERS" to nameservers.joinToString(" "),
         // The engine requires this password for every API call (HTTP basic auth, user "opencode").
         "OPENCODE_PASSWORD" to password,
+        // Host libproot.so needs nativeLibraryDir in LD_LIBRARY_PATH to find libtalloc.so
+        "LD_LIBRARY_PATH" to nativeLibraryDir,
     )
 
     /** Variables Android sets for the app process that would confuse a glibc guest. */
-    fun environmentToRemove(): List<String> = listOf("LD_PRELOAD", "LD_LIBRARY_PATH")
+    fun environmentToRemove(): List<String> = listOf("LD_PRELOAD")
 
     val baseUrl get() = "http://$HOST:$port"
 
