@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">EngiLoop AI</string>
+    <!-- Set to the hosted privacy policy (docs/release/PRIVACY_POLICY.md) before release. -->
+    <string name="privacy_policy_url" translatable="false"></string>
+</resources>
