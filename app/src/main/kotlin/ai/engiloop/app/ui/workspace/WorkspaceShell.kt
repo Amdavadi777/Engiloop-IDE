@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Code
@@ -37,9 +40,17 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.WebAsset
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.Key
@@ -92,6 +103,7 @@ private val Pane.icon: ImageVector get() = when (this) {
 @Composable
 fun WorkspaceShell(windowSize: WindowSizeClass) {
     val engine by LocalContext.current.container.engine.state.collectAsState()
+    val activeModel by LocalContext.current.container.preferences.defaultModel.collectAsState(initial = null)
     val wide = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
     val ws: WorkspaceViewModel = viewModel()
     val layout by ws.layout.collectAsState()
@@ -147,7 +159,7 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
             TopAppBar(
                 title = {
                     Column(Modifier.clickable { projectsOpen = true }) {
-                        Text("EngiLoop", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("EngiLoop Studio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Text(project?.name ?: "Open a project", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     }
                 },
@@ -156,9 +168,9 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                     IconButton(onClick = { agentVm.newSession(); ws.showPane(Pane.AGENT) }) { Icon(Icons.Outlined.AddComment, "New session") }
                     IconButton(onClick = { ws.openTerminal(wide) }) { Icon(Icons.Outlined.Terminal, "Terminal") }
                     if (wide) {
-                        IconButton(onClick = ws::toggleLeft) { Icon(Icons.Outlined.ViewSidebar, "Toggle agent panel (Ctrl+B)") }
-                        IconButton(onClick = ws::toggleBottom) { Icon(Icons.Outlined.WebAsset, "Toggle bottom panel (Ctrl+J)") }
-                        IconButton(onClick = ws::toggleRight) { Icon(Icons.Outlined.VerticalSplit, "Toggle files panel (Ctrl+E)") }
+                        IconButton(onClick = ws::toggleLeft) { Icon(Icons.Outlined.FolderOpen, "Toggle Explorer (Ctrl+E)") }
+                        IconButton(onClick = ws::toggleBottom) { Icon(Icons.Outlined.WebAsset, "Toggle dev panel (Ctrl+J)") }
+                        IconButton(onClick = ws::toggleRight) { Icon(Icons.AutoMirrored.Outlined.Chat, "Toggle AI Agent (Ctrl+B)") }
                     }
                     Box {
                         IconButton(onClick = { overflow = true }) { Icon(Icons.Outlined.MoreVert, "More") }
@@ -177,20 +189,34 @@ fun WorkspaceShell(windowSize: WindowSizeClass) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
-        bottomBar = { if (!wide) CompactNav(layout.pane, ws::showPane) },
+        bottomBar = {
+            if (wide) {
+                StatusBar(
+                    engine = engine,
+                    activeModel = activeModel,
+                    onOpenModels = { modelsOpen = true },
+                    onToggleTerminal = { ws.openTerminal(true) },
+                )
+            } else {
+                CompactNav(layout.pane, ws::showPane)
+            }
+        },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             val openProjects = { projectsOpen = true }
             val openModels = { modelsOpen = true }
-            if (wide) WideWorkspace(layout, ws, openProjects, openModels) else CompactWorkspace(layout.pane, ws, openProjects, openModels)
+            val openSettings = { settingsOpen = true }
+            if (wide) WideWorkspace(layout, ws, openProjects, openModels, openSettings)
+            else CompactWorkspace(layout.pane, ws, openProjects, openModels)
         }
     }
 }
 
 @Composable
 private fun CompactNav(current: Pane, onSelect: (Pane) -> Unit) {
+    val items = listOf(Pane.FILES, Pane.EDITOR, Pane.AGENT, Pane.TERMINAL)
     NavigationBar {
-        Pane.entries.forEach { p ->
+        items.forEach { p ->
             NavigationBarItem(
                 selected = current == p, onClick = { onSelect(p) },
                 icon = { Icon(p.icon, null) }, label = { Text(p.label) },
@@ -204,32 +230,193 @@ private fun CompactWorkspace(pane: Pane, ws: WorkspaceViewModel, onOpenProjects:
     val holder = rememberSaveableStateHolder()
     holder.SaveableStateProvider(pane.name) {
         when (pane) {
-            Pane.AGENT -> AgentPanel(onOpenModels = onOpenModels)
-            Pane.EDITOR -> EditorPanel(ws = ws)
             Pane.FILES -> FilesPanel(onOpenProjects = onOpenProjects, onOpenFile = ws::openFile)
+            Pane.EDITOR -> EditorPanel(ws = ws)
+            Pane.AGENT -> AgentPanel(onOpenModels = onOpenModels, onOpenFile = ws::openFile)
             Pane.TERMINAL -> TerminalPanel()
         }
     }
 }
 
 @Composable
-private fun WideWorkspace(layout: LayoutState, ws: WorkspaceViewModel, onOpenProjects: () -> Unit, onOpenModels: () -> Unit) {
+private fun ActivityRail(
+    showExplorer: Boolean,
+    onToggleExplorer: () -> Unit,
+    showAgent: Boolean,
+    onToggleAgent: () -> Unit,
+    showTerminal: Boolean,
+    onToggleTerminal: () -> Unit,
+    onOpenProjects: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.width(48.dp).fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                IconButton(
+                    onClick = onToggleExplorer,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = if (showExplorer) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, "Explorer / Files (Ctrl+E)")
+                }
+                IconButton(
+                    onClick = onToggleAgent,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = if (showAgent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Chat, "AI Agent (Ctrl+B)")
+                }
+                IconButton(
+                    onClick = onToggleTerminal,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = if (showTerminal) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) {
+                    Icon(Icons.Outlined.Terminal, "Terminal / DevTools (Ctrl+J)")
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
+            ) {
+                IconButton(onClick = onOpenModels) {
+                    Icon(Icons.Outlined.Tune, "Models & Providers", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onOpenProjects) {
+                    Icon(Icons.Outlined.AccountTree, "Projects", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Outlined.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBar(
+    engine: EngineState,
+    activeModel: String?,
+    onOpenModels: () -> Unit,
+    onToggleTerminal: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().height(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.clickable(onClick = onToggleTerminal),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Outlined.Terminal, "Terminal", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Terminal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("UTF-8", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.clickable(onClick = onOpenModels),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        activeModel ?: "Default Model",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        Modifier.size(7.dp).background(
+                            when (engine) {
+                                is EngineState.Running -> androidx.compose.ui.graphics.Color(0xFF4CAF50)
+                                is EngineState.Starting, is EngineState.Provisioning -> androidx.compose.ui.graphics.Color(0xFFFFC107)
+                                else -> MaterialTheme.colorScheme.error
+                            },
+                            CircleShape,
+                        )
+                    )
+                    Text(
+                        engineLabel(engine),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WideWorkspace(
+    layout: LayoutState,
+    ws: WorkspaceViewModel,
+    onOpenProjects: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val surface = MaterialTheme.colorScheme.surface
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
+            ActivityRail(
+                showExplorer = layout.showLeft,
+                onToggleExplorer = ws::toggleLeft,
+                showAgent = layout.showRight,
+                onToggleAgent = ws::toggleRight,
+                showTerminal = layout.showBottom,
+                onToggleTerminal = ws::toggleBottom,
+                onOpenProjects = onOpenProjects,
+                onOpenModels = onOpenModels,
+                onOpenSettings = onOpenSettings,
+            )
+            // Left Panel: Files / Explorer
             if (layout.showLeft) {
-                AgentPanel(
+                FilesPanel(
                     Modifier.width(layout.leftWidthDp.dp).fillMaxHeight().background(surface),
-                    onOpenModels = onOpenModels,
+                    onOpenProjects = onOpenProjects,
+                    onOpenFile = ws::openFile,
                 )
                 Divider(vertical = true, onDragDp = ws::resizeLeft)
             }
+            // Center Panel: Editor
             EditorPanel(Modifier.weight(1f), ws = ws)
+            // Right Panel: AI Agent Assistant
             if (layout.showRight) {
                 Divider(vertical = true, onDragDp = ws::resizeRight)
-                FilesPanel(
+                AgentPanel(
                     Modifier.width(layout.rightWidthDp.dp).fillMaxHeight().background(surface),
-                    onOpenProjects = onOpenProjects, onOpenFile = ws::openFile,
+                    onOpenModels = onOpenModels,
+                    onOpenFile = ws::openFile,
                 )
             }
         }
@@ -244,12 +431,12 @@ private fun WideWorkspace(layout: LayoutState, ws: WorkspaceViewModel, onOpenPro
 private fun handleShortcut(e: KeyEvent, ws: WorkspaceViewModel, wide: Boolean): Boolean {
     if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return false
     when (e.key) {
-        Key.One -> ws.showPane(Pane.AGENT)
+        Key.One -> ws.showPane(Pane.FILES)
         Key.Two -> ws.showPane(Pane.EDITOR)
-        Key.Three -> ws.showPane(Pane.FILES)
+        Key.Three -> ws.showPane(Pane.AGENT)
         Key.Four, Key.Grave -> ws.openTerminal(wide)
-        Key.B -> ws.toggleLeft()
-        Key.E -> ws.toggleRight()
+        Key.E -> ws.toggleLeft()
+        Key.B -> ws.toggleRight()
         Key.J -> ws.toggleBottom()
         else -> return false
     }

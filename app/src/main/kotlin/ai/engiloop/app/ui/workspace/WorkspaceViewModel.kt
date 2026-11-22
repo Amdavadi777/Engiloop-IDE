@@ -12,13 +12,13 @@ enum class Pane { AGENT, EDITOR, FILES, TERMINAL }
 enum class BottomTab(val label: String) { TERMINAL("Terminal"), PROBLEMS("Problems"), OUTPUT("Output"), LOGS("Logs"), BUILD("Build"), GIT("Git") }
 
 data class LayoutState(
-    val pane: Pane = Pane.AGENT,
+    val pane: Pane = Pane.FILES,
     val showLeft: Boolean = true,
     val showRight: Boolean = true,
     val showBottom: Boolean = false,
     val bottomTab: BottomTab = BottomTab.TERMINAL,
-    val leftWidthDp: Float = 360f,
-    val rightWidthDp: Float = 260f,
+    val leftWidthDp: Float = 260f,
+    val rightWidthDp: Float = 380f,
     val bottomHeightDp: Float = 220f,
 )
 
@@ -40,8 +40,8 @@ class WorkspaceViewModel : ViewModel() {
     fun toggleLeft() = _layout.update { it.copy(showLeft = !it.showLeft) }
     fun toggleRight() = _layout.update { it.copy(showRight = !it.showRight) }
     fun toggleBottom() = _layout.update { it.copy(showBottom = !it.showBottom) }
-    fun resizeLeft(deltaDp: Float) = _layout.update { it.copy(leftWidthDp = (it.leftWidthDp + deltaDp).coerceIn(240f, 640f)) }
-    fun resizeRight(deltaDp: Float) = _layout.update { it.copy(rightWidthDp = (it.rightWidthDp - deltaDp).coerceIn(180f, 480f)) }
+    fun resizeLeft(deltaDp: Float) = _layout.update { it.copy(leftWidthDp = (it.leftWidthDp + deltaDp).coerceIn(180f, 480f)) }
+    fun resizeRight(deltaDp: Float) = _layout.update { it.copy(rightWidthDp = (it.rightWidthDp - deltaDp).coerceIn(240f, 600f)) }
     fun resizeBottom(deltaDp: Float) = _layout.update { it.copy(bottomHeightDp = (it.bottomHeightDp - deltaDp).coerceIn(120f, 520f)) }
     fun selectBottomTab(t: BottomTab) = _layout.update { it.copy(bottomTab = t) }
 

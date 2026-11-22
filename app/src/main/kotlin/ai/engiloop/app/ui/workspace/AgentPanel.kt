@@ -27,7 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Stop
+import java.io.File
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -79,8 +82,10 @@ fun AgentPanel(
     vm: AgentViewModel = viewModel(),
     projects: ProjectsViewModel = viewModel(),
     onOpenModels: () -> Unit = {},
+    onOpenFile: (File) -> Unit = {},
 ) {
     val project by projects.current.collectAsState()
+    val projectDir = remember(project) { project?.let(projects::dirOf) }
     val engine by vm.engineState.collectAsState()
     val ui by vm.ui.collectAsState()
     var showModelPicker by rememberSaveable { mutableStateOf(false) }
@@ -100,6 +105,8 @@ fun AgentPanel(
                 ui = ui,
                 vm = vm,
                 directory = project?.let(projects::guestPathOf),
+                projectDir = projectDir,
+                onOpenFile = onOpenFile,
                 onOpenModels = onOpenModels,
                 onOpenModelPicker = { showModelPicker = true },
             )
@@ -238,12 +245,27 @@ private fun RunningAgent(
     ui: AgentUiState,
     vm: AgentViewModel,
     directory: String?,
+    projectDir: File?,
+    onOpenFile: (File) -> Unit,
     onOpenModels: () -> Unit,
     onOpenModelPicker: () -> Unit,
 ) {
     var prompt by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(ui.chat.items.size) { if (ui.chat.items.isNotEmpty()) list.animateScrollToItem(ui.chat.items.size - 1) }
+
+    // Auto-open created/modified files in the center editor window (Antigravity parity)
+    LaunchedEffect(ui.chat.items.size) {
+        val lastStep = ui.chat.items.lastOrNull { it is ChatItem.StepSummary } as? ChatItem.StepSummary
+        if (lastStep != null && lastStep.files.isNotEmpty() && projectDir != null) {
+            val candidate = lastStep.files.firstOrNull { it.endsWith(".html", ignoreCase = true) }
+                ?: lastStep.files.firstOrNull()
+            if (candidate != null) {
+                val f = File(projectDir, candidate)
+                if (f.exists()) onOpenFile(f)
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -325,6 +347,8 @@ private fun RunningAgent(
                 ChatRow(
                     item = item,
                     vm = vm,
+                    projectDir = projectDir,
+                    onOpenFile = onOpenFile,
                     onOpenModelPicker = onOpenModelPicker,
                     onOpenModels = onOpenModels,
                 )
@@ -355,6 +379,8 @@ private fun RunningAgent(
 private fun ChatRow(
     item: ChatItem,
     vm: AgentViewModel,
+    projectDir: File? = null,
+    onOpenFile: (File) -> Unit = {},
     onOpenModelPicker: () -> Unit = {},
     onOpenModels: () -> Unit = {},
 ) {
@@ -382,7 +408,29 @@ private fun ChatRow(
             }
         }
         is ChatItem.StepSummary -> if (item.files.isNotEmpty()) {
-            Text("Changed: ${item.files.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Files updated by agent (tap to view in editor):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item.files.forEach { filename ->
+                        val target = projectDir?.let { File(it, filename) }
+                        AssistChip(
+                            onClick = {
+                                if (target != null && target.exists()) {
+                                    onOpenFile(target)
+                                }
+                            },
+                            label = { Text(filename, maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    if (filename.endsWith(".html", ignoreCase = true) || filename.endsWith(".htm", ignoreCase = true)) Icons.Outlined.Language else Icons.Outlined.Description,
+                                    null,
+                                    Modifier.size(14.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
         }
         is ChatItem.Error -> {
             if (item.message.contains("free-limit", ignoreCase = true)) {

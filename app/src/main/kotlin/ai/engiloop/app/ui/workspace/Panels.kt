@@ -22,6 +22,8 @@ import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.luminance
@@ -96,6 +98,7 @@ fun EditorPanel(modifier: Modifier = Modifier, ws: WorkspaceViewModel = viewMode
     val message by editor.message.collectAsState()
     val handle = remember { EditorHandle() }
     var reviewing by rememberSaveable { mutableStateOf(false) }
+    var webPreview by rememberSaveable(tabs.active) { mutableStateOf(false) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     // Switching tabs saves the file being left first (autosave on focus change).
@@ -106,6 +109,15 @@ fun EditorPanel(modifier: Modifier = Modifier, ws: WorkspaceViewModel = viewMode
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).padding(start = 4.dp)) { PanelTitle(if (reviewing) "Review changes" else "Editor") }
+            val isHtml = tabs.active?.extension.equals("html", ignoreCase = true) || tabs.active?.extension.equals("htm", ignoreCase = true)
+            if (!reviewing && isHtml && doc is EditorDoc.Text) {
+                IconButton(onClick = { webPreview = !webPreview }) {
+                    Icon(
+                        if (webPreview) Icons.Outlined.Code else Icons.Outlined.Language,
+                        if (webPreview) "View Code" else "Live Web Preview",
+                    )
+                }
+            }
             if (!reviewing && doc is EditorDoc.Text) {
                 IconButton(onClick = { handle.run("undo") }) { Icon(Icons.AutoMirrored.Outlined.Undo, "Undo") }
                 IconButton(onClick = { handle.run("redo") }) { Icon(Icons.AutoMirrored.Outlined.Redo, "Redo") }
@@ -132,6 +144,27 @@ fun EditorPanel(modifier: Modifier = Modifier, ws: WorkspaceViewModel = viewMode
                     })
                 }
             }
+            // Antigravity-style Breadcrumbs
+            tabs.active?.let { activeFile ->
+                val relPath = project?.let { p -> activeFile.relativeToOrNull(projects.dirOf(p))?.path } ?: activeFile.name
+                val crumbs = relPath.replace('\\', '/').split('/')
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 12.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    crumbs.forEachIndexed { i, part ->
+                        Text(
+                            part,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (i == crumbs.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (i == crumbs.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (i < crumbs.lastIndex) {
+                            Text(" › ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
         }
         message?.let { m ->
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,21 +178,39 @@ fun EditorPanel(modifier: Modifier = Modifier, ws: WorkspaceViewModel = viewMode
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val d = doc
-            when (d) {
-                EditorDoc.Empty -> Column(Modifier.padding(12.dp)) {
-                    Text("Open a file from the Files panel to edit it.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (webPreview && d is EditorDoc.Text) {
+                AndroidView(
+                    factory = { ctx ->
+                        android.webkit.WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = true
+                            settings.allowContentAccess = true
+                        }
+                    },
+                    update = { webView ->
+                        val baseDir = d.file.parentFile?.toURI()?.toString() ?: ""
+                        webView.loadDataWithBaseURL(baseDir, d.text, "text/html", "utf-8", null)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                when (d) {
+                    EditorDoc.Empty -> Column(Modifier.padding(12.dp)) {
+                        Text("Open a file from the Files panel to edit it.", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    EditorDoc.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    is EditorDoc.Problem -> Text(d.message, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                    is EditorDoc.Patch -> SelectionContainer {
+                        Text(d.patch, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), style = CodeTextStyle)
+                    }
+                    else -> Unit
                 }
-                EditorDoc.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                is EditorDoc.Problem -> Text(d.message, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
-                is EditorDoc.Patch -> SelectionContainer {
-                    Text(d.patch, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), style = CodeTextStyle)
+                // The WebView stays alive across tabs so switching files is instant.
+                if (d is EditorDoc.Text || d is EditorDoc.Diff || d == EditorDoc.Loading) {
+                    CodeEditor(d, dark, editor, handle, Modifier.fillMaxSize())
                 }
-                else -> Unit
-            }
-            // The WebView stays alive across tabs so switching files is instant.
-            if (d is EditorDoc.Text || d is EditorDoc.Diff || d == EditorDoc.Loading) {
-                CodeEditor(d, dark, editor, handle, Modifier.fillMaxSize())
             }
         }
         if (reviewing && (doc is EditorDoc.Diff || doc is EditorDoc.Patch)) {
