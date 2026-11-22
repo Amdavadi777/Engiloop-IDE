@@ -2,14 +2,18 @@ EngiLoop AI uses the following open-source software. Thank you to their authors.
 
 == Bundled in the app ==
 
-proot (Termux build) - GNU General Public License v2.0
-  Source: https://github.com/termux/proot
-  The exact source for the bundled binary is available on request from the developer,
-  and from the URL above at the tagged version listed in the app's release notes.
+proot 5.1.107 (Termux build 5.1.107-102; libproot.so, libproot-loader.so)
+  - GNU General Public License v2.0
+  Source: https://github.com/termux/proot and the Termux package recipe at
+  https://github.com/termux/termux-packages/tree/master/packages/proot
+  The exact source for the bundled binary is available on request from the developer.
 
-talloc (Termux build) - GNU Lesser General Public License v3.0
+talloc 2.5.0 (Termux build; libtalloc.so) - GNU Lesser General Public License v3.0
   Source: https://www.samba.org/ftp/talloc/
-  Loaded as a separate shared library (libtalloc.so); you may replace it.
+  Loaded as a separate shared library; you may replace it.
+
+libandroid-shmem (Termux; libandroid-shmem.so) - BSD 3-Clause License
+  Source: https://github.com/termux/libandroid-shmem
 
 CodeMirror 6 and @codemirror/* packages - MIT License
   https://github.com/codemirror
