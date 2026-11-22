@@ -147,13 +147,15 @@ fun ModelHubScreen(onClose: () -> Unit, vm: ModelsViewModel = viewModel()) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
+                // Examples only. The real provider and model list comes from the engine once it
+                // runs, so no model names are hard-coded here (they would go out of date).
                 val popularProviders = listOf(
-                    "Anthropic Claude" to "Claude 3.7 Sonnet, Claude 3.5 Haiku",
-                    "OpenAI" to "GPT-4o, GPT-4.5, o3-mini, o1",
-                    "Google Gemini" to "Gemini 2.5 Pro, Gemini 2.5 Flash",
-                    "DeepSeek" to "DeepSeek-V3, DeepSeek-R1",
-                    "Ollama" to "Local and self-hosted models",
-                    "OpenRouter / Groq / Mistral" to "Fast cloud inference, custom endpoints",
+                    "Anthropic" to "API key or Claude account sign-in",
+                    "OpenAI" to "API key or ChatGPT account sign-in",
+                    "Google Gemini" to "API key",
+                    "DeepSeek" to "API key",
+                    "OpenRouter, Groq, Mistral and others" to "API key",
+                    "Ollama and OpenAI-compatible servers" to "Your own endpoint",
                 )
 
                 popularProviders.forEach { (name, models) ->

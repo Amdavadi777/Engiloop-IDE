@@ -54,6 +54,17 @@ class EngineService : Service() {
         }
     }
 
+    /**
+     * Android 15+ allows a dataSync foreground service about 6 hours a day. When that runs
+     * out the system calls this, and the service must leave the foreground within seconds
+     * or the app crashes (ForegroundServiceDidNotStopInTimeException). The engine process
+     * keeps running; Android may just reclaim it sooner while the app is in the background.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
+
     override fun onDestroy() {
         runCatching {
             wakeLock?.let { if (it.isHeld) it.release() }
