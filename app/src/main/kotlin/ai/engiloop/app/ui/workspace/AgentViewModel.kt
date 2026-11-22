@@ -68,9 +68,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             attempt {
                 val sessions = client.sessions()
-                val ids = client.agents().filter { !it.hidden && it.mode != "subagent" }.map { it.id }.toSet()
-                val modes = DefaultAgents.modes.filter { it.first in ids }
-                _ui.update { it.copy(sessions = sessions, modes = modes, mode = if (it.mode in ids) it.mode else ids.firstOrNull() ?: "build") }
+                val agents = runCatching { client.agents() }.getOrDefault(emptyList())
+                val ids = agents.filter { !it.hidden && it.mode != "subagent" }.map { it.id }.toSet()
+                val modes = if (ids.isNotEmpty()) DefaultAgents.modes.filter { it.first in ids }.ifEmpty { DefaultAgents.modes } else DefaultAgents.modes
+                _ui.update { it.copy(sessions = sessions, modes = modes, mode = if (it.mode in ids) it.mode else modes.firstOrNull()?.first ?: "build") }
             }
         }
         events?.cancel()
