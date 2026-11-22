@@ -4,13 +4,12 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import mysql from "mysql2/promise";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { GooglePlay, NoPlay } from "./google.ts";
 import { LogMailer, SmtpMailer } from "./mail.ts";
 import { PgStore, migrate, type Store } from "./store.ts";
-import { MysqlStore, migrateMysql } from "./mysql-store.ts";
+import { MysqlStore, migrateMysql, mysqlPool } from "./mysql-store.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
@@ -22,7 +21,7 @@ async function main() {
   const isMysql = config.databaseUrl.startsWith("mysql://") || config.databaseUrl.startsWith("mysql2://");
 
   if (isMysql) {
-    const pool = mysql.createPool(config.databaseUrl);
+    const pool = mysqlPool(config.databaseUrl);
     await migrateMysql(pool, log);
     if (process.argv.includes("--migrate-only")) { await pool.end(); return; }
     store = new MysqlStore(pool);

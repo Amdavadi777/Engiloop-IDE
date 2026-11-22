@@ -1,6 +1,7 @@
 // End-to-end tests of the HTTP API over a real socket, with a fake Google Play and mailer.
 // Runs against the in-memory store always, and also against PostgreSQL when
-// TEST_DATABASE_URL is set (the database is wiped, so use a throwaway one).
+// TEST_DATABASE_URL is set, and against MySQL/MariaDB when TEST_MYSQL_URL is set
+// (those databases are wiped, so use throwaway ones).
 import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
@@ -9,6 +10,8 @@ import pg from "pg";
 import { createApp } from "../src/app.ts";
 import type { SubscriptionPurchaseV2 } from "../src/entitlement.ts";
 import { type Play, PlayError } from "../src/google.ts";
+import mysql from "mysql2/promise";
+import { MysqlStore, migrateMysql, mysqlPool } from "../src/mysql-store.ts";
 import { PgStore, migrate, type Store } from "../src/store.ts";
 import { MemoryStore } from "./memory-store.ts";
 
@@ -50,6 +53,28 @@ if (process.env.TEST_DATABASE_URL) {
       return {
         store,
         reset: async () => { await pool.query("truncate users, otp_codes, sessions, purchases, entitlements cascade"); },
+        close: () => pool.end(),
+      };
+    },
+  });
+}
+
+if (process.env.TEST_MYSQL_URL) {
+  backends.push({
+    name: "mysql",
+    make: async () => {
+      const admin = await mysql.createConnection(process.env.TEST_MYSQL_URL!);
+      for (const t of ["sessions", "entitlements", "purchases", "otp_codes", "app_config", "users"]) await admin.query(`drop table if exists ${t}`);
+      await admin.end();
+      const pool = mysqlPool(process.env.TEST_MYSQL_URL!);
+      await migrateMysql(pool);
+      await migrateMysql(pool); // second run must be a no-op
+      const store = new MysqlStore(pool);
+      return {
+        store,
+        reset: async () => {
+          for (const t of ["sessions", "entitlements", "purchases", "otp_codes", "users"]) await pool.query(`delete from ${t}`);
+        },
         close: () => pool.end(),
       };
     },
