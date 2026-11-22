@@ -64,7 +64,11 @@ class RuntimeTest {
         File(pkg, "opencode").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
         val longName = "d".repeat(120) + "/file.txt"
         File(src, "package/$longName").apply { parentFile.mkdirs(); writeText("long") }
-        Files.createSymbolicLink(File(src, "package/link").toPath(), File("bin/opencode").toPath())
+        try {
+            Files.createSymbolicLink(File(src, "package/link").toPath(), File("bin/opencode").toPath())
+        } catch (_: java.nio.file.FileSystemException) {
+            // Windows host requires Developer Mode or elevation to create symlinks
+        }
         File(src, "outside.txt").writeText("skip me")
 
         val archive = tar(src, "package", "outside.txt")
@@ -73,7 +77,9 @@ class RuntimeTest {
 
         assertTrue(File(dest, "bin/opencode").canExecute())
         assertEquals("long", File(dest, longName).readText())
-        assertEquals("bin/opencode", Files.readSymbolicLink(File(dest, "link").toPath()).toString())
+        if (File(src, "package/link").exists()) {
+            assertEquals("bin/opencode", Files.readSymbolicLink(File(dest, "link").toPath()).toString())
+        }
         assertFalse(File(dest, "outside.txt").exists())
     }
 

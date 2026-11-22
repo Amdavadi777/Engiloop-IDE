@@ -78,6 +78,7 @@ fun ModelHubScreen(onClose: () -> Unit, vm: ModelsViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val engine by vm.engineState.collectAsState()
     val pending by vm.pending.collectAsState()
+    val defaultModel by vm.defaultModel.collectAsState()
     var tab by rememberSaveable { mutableStateOf(0) }
     var connecting by remember { mutableStateOf<IntegrationSummary?>(null) }
 
@@ -173,7 +174,14 @@ fun ModelHubScreen(onClose: () -> Unit, vm: ModelsViewModel = viewModel()) {
         }
         state.error?.let { Banner(it, error = true, onDismiss = vm::dismiss) }
         state.notice?.let { Banner(it, error = false, onDismiss = vm::dismiss) }
-        if (tab == 0) ModelsTab(vm) else ProvidersTab(state.integrations, onConnect = { connecting = it }, onRemove = vm::disconnect)
+        if (tab == 0) ModelsTab(vm) else ProvidersTab(
+            items = state.integrations,
+            models = state.models,
+            defaultModel = defaultModel,
+            vm = vm,
+            onConnect = { connecting = it },
+            onRemove = vm::disconnect,
+        )
     }
 
     connecting?.let { i -> ConnectDialog(i, vm, onDismiss = { connecting = null }) }
@@ -268,7 +276,14 @@ private fun ModelRow(m: ModelInfo, selected: Boolean, onSelect: () -> Unit) {
 }
 
 @Composable
-private fun ProvidersTab(items: List<IntegrationSummary>, onConnect: (IntegrationSummary) -> Unit, onRemove: (String, String) -> Unit) {
+private fun ProvidersTab(
+    items: List<IntegrationSummary>,
+    models: List<ModelInfo>,
+    defaultModel: String?,
+    vm: ModelsViewModel,
+    onConnect: (IntegrationSummary) -> Unit,
+    onRemove: (String, String) -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = items.filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
         .sortedWith(compareBy({ !it.connected }, { it.name.lowercase() }))
@@ -291,6 +306,27 @@ private fun ProvidersTab(items: List<IntegrationSummary>, onConnect: (Integratio
                                     TextButton(onClick = { onRemove(c.id, i.name) }) { Text("Remove") }
                                 }
                                 is Connection.Env -> Text("From environment variable ${c.name}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (i.connected) {
+                            val target = remember(i.id, models) { vm.selectDefaultModelForProvider(i.id, models) }
+                            val isCurrent = defaultModel != null && (defaultModel == target || defaultModel.startsWith("${i.id}/", ignoreCase = true))
+                            if (target != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { vm.setDefaultKey(target) },
+                                        enabled = !isCurrent,
+                                    ) {
+                                        Text(if (isCurrent) "✓ Active in chat" else "Set as active model")
+                                    }
+                                    if (isCurrent) {
+                                        Text(target, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
                             }
                         }
                         if (i.methods.any { it !is AuthMethod.Env }) {

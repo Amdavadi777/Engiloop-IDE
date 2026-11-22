@@ -93,14 +93,51 @@ class ModelsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDefault(model: ModelInfo?) = viewModelScope.launch { prefs.setDefaultModel(model?.key) }
 
-    fun connectKey(i: IntegrationSummary, method: AuthMethod.Key, key: String, values: Map<String, String>, label: String) = act {
-        it.connectKey(i.id, KeyConnectRequest(key.trim(), IntegrationParser.answer(method.fields, values), label.ifBlank { null }))
-        notice("${i.name} connected.")
+    fun setDefaultKey(key: String?) = viewModelScope.launch {
+        prefs.setDefaultModel(key)
+        notice("Active model set to ${key ?: "engine default"}.")
     }
 
-    fun connectExternal(i: IntegrationSummary, method: AuthMethod.External, values: Map<String, String>, label: String) = act {
-        it.connectExternal(i.id, MethodConnectRequest(method.id, IntegrationParser.answer(method.fields, values), label.ifBlank { null }))
-        notice("${i.name} connected.")
+    fun selectDefaultModelForProvider(providerId: String, models: List<ModelInfo>): String? {
+        val matches = models.filter { it.providerID.equals(providerId, ignoreCase = true) && it.enabled }
+        val preferred = matches.firstOrNull { m ->
+            listOf("flash", "4o", "sonnet", "chat", "llama").any { m.id.lowercase().contains(it) }
+        } ?: matches.firstOrNull()
+        if (preferred != null) return preferred.key
+        return when (providerId.lowercase()) {
+            "google", "gemini" -> "google/gemini-2.5-flash"
+            "openai" -> "openai/gpt-4o"
+            "anthropic" -> "anthropic/claude-3-7-sonnet"
+            "groq" -> "groq/llama-3.3-70b-versatile"
+            "deepseek" -> "deepseek/deepseek-chat"
+            "openrouter" -> "openrouter/auto"
+            "ollama" -> "ollama/llama3.2"
+            else -> null
+        }
+    }
+
+    fun connectKey(i: IntegrationSummary, method: AuthMethod.Key, key: String, values: Map<String, String>, label: String) = act { client ->
+        client.connectKey(i.id, KeyConnectRequest(key.trim(), IntegrationParser.answer(method.fields, values), label.ifBlank { null }))
+        val models = runCatching { client.models() }.getOrDefault(emptyList())
+        val targetModel = selectDefaultModelForProvider(i.id, models)
+        if (targetModel != null) {
+            prefs.setDefaultModel(targetModel)
+            notice("${i.name} connected! Active model set to $targetModel.")
+        } else {
+            notice("${i.name} connected successfully.")
+        }
+    }
+
+    fun connectExternal(i: IntegrationSummary, method: AuthMethod.External, values: Map<String, String>, label: String) = act { client ->
+        client.connectExternal(i.id, MethodConnectRequest(method.id, IntegrationParser.answer(method.fields, values), label.ifBlank { null }))
+        val models = runCatching { client.models() }.getOrDefault(emptyList())
+        val targetModel = selectDefaultModelForProvider(i.id, models)
+        if (targetModel != null) {
+            prefs.setDefaultModel(targetModel)
+            notice("${i.name} connected! Active model set to $targetModel.")
+        } else {
+            notice("${i.name} connected successfully.")
+        }
     }
 
     /** Starts OAuth; the UI opens [AuthAttempt.url] in the browser. The engine's callback runs on this device. */
@@ -145,7 +182,14 @@ class ModelsViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull() ?: continue
                 when (s.status) {
                     "pending" -> _pending.update { it?.copy(status = s.message ?: "pending") }
-                    "complete" -> { _pending.value = null; notice("Signed in."); refresh(); break }
+                    "complete" -> {
+                        _pending.value = null
+                        val targetModel = selectDefaultModelForProvider(integrationId, emptyList())
+                        if (targetModel != null) prefs.setDefaultModel(targetModel)
+                        notice("Signed in! Active model set to ${targetModel ?: integrationId}.")
+                        refresh()
+                        break
+                    }
                     "failed" -> { _pending.value = null; _state.update { it.copy(error = "Sign-in failed: ${s.message}") }; break }
                     "expired" -> { _pending.value = null; _state.update { it.copy(error = "The sign-in link expired. Try again.") }; break }
                 }

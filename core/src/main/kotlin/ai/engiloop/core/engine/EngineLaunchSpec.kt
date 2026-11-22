@@ -81,7 +81,7 @@ data class EngineLaunchSpec(
 
 object Provisioning {
     /** Present inside the rootfs once [SCRIPT] has finished successfully. */
-    const val MARKER = "var/lib/engiloop/provisioned"
+    const val MARKER = "var/lib/engiloop/provisioned_v2"
 
     /** Fallback DNS when Android reports none (e.g. a VPN hides them). */
     val FALLBACK_NAMESERVERS = listOf("1.1.1.1", "8.8.8.8")
@@ -105,8 +105,15 @@ object Provisioning {
         echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/01-engiloop-proot
         echo 'Dpkg::Use-Pty "0";' >> /etc/apt/apt.conf.d/01-engiloop-proot
         dpkg --configure -a || true
+        for gid in 9997 20410 50410; do
+            grep -q ":${'$'}gid:" /etc/group 2>/dev/null || echo "android_${'$'}gid:x:${'$'}gid:" >> /etc/group
+        done
         apt-get update
         apt-get install -y --no-install-recommends ca-certificates git ripgrep openssh-client less
+        apt-get install -y --no-install-recommends curl python3 python3-pip python3-venv nodejs npm || true
+        mkdir -p /etc
+        printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf 2>/dev/null || true
+        grep -q "/usr/local/bin" /root/.bashrc 2>/dev/null || echo 'export PATH="${'$'}PATH:/usr/local/bin:~/.local/bin"' >> /root/.bashrc
         apt-get clean
         mkdir -p /var/lib/engiloop
         date -u +%FT%TZ > /$MARKER

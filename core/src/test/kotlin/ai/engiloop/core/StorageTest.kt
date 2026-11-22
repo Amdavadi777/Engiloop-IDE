@@ -16,8 +16,12 @@ class StorageTest {
         File(root, "a/b").mkdirs()
         File(root, "a/b/f1").writeBytes(ByteArray(1000))
         File(root, "f2").writeBytes(ByteArray(500))
-        Files.createSymbolicLink(File(root, "loop").toPath(), root.toPath())
-        Files.createSymbolicLink(File(root, "abs").toPath(), File("/usr").toPath())
+        try {
+            Files.createSymbolicLink(File(root, "loop").toPath(), root.toPath())
+            Files.createSymbolicLink(File(root, "abs").toPath(), File("/usr").toPath())
+        } catch (_: java.nio.file.FileSystemException) {
+            // Windows host requires Developer Mode or elevation to create symlinks
+        }
         assertEquals(1500, DiskUsage.of(root))
         assertEquals(0, DiskUsage.of(File(root, "missing")))
     }

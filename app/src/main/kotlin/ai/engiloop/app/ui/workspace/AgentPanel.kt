@@ -25,13 +25,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +60,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+private fun formatModelName(key: String?): String = when (key) {
+    null, "" -> "Default"
+    "google/gemini-2.5-flash" -> "Gemini 2.5 Flash"
+    "google/gemini-2.5-pro" -> "Gemini 2.5 Pro"
+    "anthropic/claude-3-7-sonnet" -> "Claude 3.7 Sonnet"
+    "anthropic/claude-3-5-sonnet" -> "Claude 3.5 Sonnet"
+    "openai/gpt-4o" -> "GPT-4o"
+    "openai/gpt-4o-mini" -> "GPT-4o mini"
+    "groq/llama-3.3-70b-versatile" -> "Llama 3.3 70B"
+    "deepseek/deepseek-chat" -> "DeepSeek V3"
+    else -> key.substringAfter('/')
+}
+
 @Composable
 fun AgentPanel(
     modifier: Modifier = Modifier,
@@ -69,18 +83,26 @@ fun AgentPanel(
     val project by projects.current.collectAsState()
     val engine by vm.engineState.collectAsState()
     val ui by vm.ui.collectAsState()
+    var showModelPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             PanelTitle("Agent")
             AssistChip(
-                onClick = onOpenModels,
-                label = { Text("Model: ${ui.model ?: "Default"}", maxLines = 1) },
-                trailingIcon = { Icon(Icons.Outlined.Tune, "Configure models and providers", Modifier.size(14.dp)) },
+                onClick = { showModelPicker = true },
+                label = { Text("Model: ${formatModelName(ui.model)}", maxLines = 1) },
+                trailingIcon = { Icon(Icons.Outlined.Tune, "Change agent model", Modifier.size(14.dp)) },
             )
         }
         when (val s = engine) {
-            is EngineState.Running -> RunningAgent(s, ui, vm, project?.let(projects::guestPathOf), onOpenModels)
+            is EngineState.Running -> RunningAgent(
+                s = s,
+                ui = ui,
+                vm = vm,
+                directory = project?.let(projects::guestPathOf),
+                onOpenModels = onOpenModels,
+                onOpenModelPicker = { showModelPicker = true },
+            )
             EngineState.Starting -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -94,7 +116,7 @@ fun AgentPanel(
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text("Setting up Linux userland…", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
-                Text("First run: installing git, ripgrep, and certificates. This happens once.", style = MaterialTheme.typography.bodySmall)
+                Text("First run: installing git, ripgrep, python, and certificates. This happens once.", style = MaterialTheme.typography.bodySmall)
                 Text(s.lastLine, style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = onOpenModels) { Text("Models & Providers") }
             }
@@ -116,10 +138,109 @@ fun AgentPanel(
             }
         }
     }
+
+    if (showModelPicker) {
+        ModelPickerDialog(
+            currentModel = ui.model,
+            onSelect = { selectedKey -> vm.setModel(selectedKey) },
+            onOpenHub = onOpenModels,
+            onDismiss = { showModelPicker = false },
+        )
+    }
 }
 
 @Composable
-private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentViewModel, directory: String?, onOpenModels: () -> Unit) {
+private fun ModelPickerDialog(
+    currentModel: String?,
+    onSelect: (String?) -> Unit,
+    onOpenHub: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val models = listOf(
+        Triple("Google Gemini 2.5 Flash", "google/gemini-2.5-flash", "Fast, high-quality coding (Recommended)"),
+        Triple("Google Gemini 2.5 Pro", "google/gemini-2.5-pro", "Complex coding & deep reasoning"),
+        Triple("Anthropic Claude 3.7 Sonnet", "anthropic/claude-3-7-sonnet", "Hybrid reasoning & coding"),
+        Triple("Anthropic Claude 3.5 Sonnet", "anthropic/claude-3-5-sonnet", "Industry-standard coding"),
+        Triple("OpenAI GPT-4o", "openai/gpt-4o", "Flagship multimodal intelligence"),
+        Triple("OpenAI GPT-4o mini", "openai/gpt-4o-mini", "Fast, lightweight daily tasks"),
+        Triple("Groq Llama 3.3 70B", "groq/llama-3.3-70b-versatile", "Ultra-fast open-weight speed"),
+        Triple("DeepSeek V3", "deepseek/deepseek-chat", "Strong open model reasoning"),
+        Triple("Engine Default", null, "Free community proxy (Rate limited)"),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select Agent Model") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "Choose the active model for prompts and tasks. Provider API keys are configured in Providers.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                models.forEach { (title, key, desc) ->
+                    val isSelected = (currentModel == key) || (currentModel == null && key == null)
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(key); onDismiss() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { onSelect(key); onDismiss() },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    title,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onDismiss(); onOpenHub() }) {
+                Text("Models & API Keys")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun RunningAgent(
+    s: EngineState.Running,
+    ui: AgentUiState,
+    vm: AgentViewModel,
+    directory: String?,
+    onOpenModels: () -> Unit,
+    onOpenModelPicker: () -> Unit,
+) {
     var prompt by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(ui.chat.items.size) { if (ui.chat.items.isNotEmpty()) list.animateScrollToItem(ui.chat.items.size - 1) }
@@ -127,29 +248,61 @@ private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentView
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("OpenCode ${s.version} on this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            AssistChip(
-                onClick = onOpenModels,
-                label = { Text("Model: ${ui.model ?: "Default"}", maxLines = 1) },
-                trailingIcon = { Icon(Icons.Outlined.Tune, "Change model", Modifier.size(14.dp)) },
-            )
+            TextButton(onClick = onOpenModelPicker) {
+                Text("Change Model", style = MaterialTheme.typography.labelSmall)
+            }
         }
         if (ui.modes.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ui.modes.forEach { (id, label) -> FilterChip(selected = ui.mode == id, onClick = { vm.setMode(id) }, label = { Text(label) }) }
             }
         }
-        if (ui.sessions.isNotEmpty()) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ui.sessions.take(12).forEach { session ->
-                    FilterChip(selected = session.id == ui.activeSessionId, onClick = { vm.selectSession(session.id) },
-                        label = { Text(session.title ?: session.id.takeLast(6), maxLines = 1) })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = ui.activeSessionId == null,
+                onClick = vm::newSession,
+                label = { Text("+ New Chat") },
+            )
+            ui.sessions.take(12).forEach { session ->
+                FilterChip(
+                    selected = session.id == ui.activeSessionId,
+                    onClick = { vm.selectSession(session.id) },
+                    label = { Text(session.title ?: session.id.takeLast(6), maxLines = 1) },
+                )
+            }
+        }
+        val hasFreeLimit = ui.error?.contains("free-limit", ignoreCase = true) == true ||
+            ui.chat.items.any { it is ChatItem.Error && it.message.contains("free-limit", ignoreCase = true) }
+        if (hasFreeLimit) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Free Usage Limit Reached",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        "The free default community proxy reached its usage limit. Switch to your connected API key (Gemini, Claude, GPT-4o, etc.) or connect a provider:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onOpenModelPicker) { Text("Switch Model") }
+                        OutlinedButton(onClick = onOpenModels) { Text("Add API Key") }
+                    }
                 }
             }
         }
         ui.error?.let {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = vm::clearError) { Text("Dismiss") }
+            if (!it.contains("free-limit", ignoreCase = true)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = vm::clearError) { Text("Dismiss") }
+                }
             }
         }
         if (ui.chat.revertStaged) {
@@ -168,7 +321,14 @@ private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentView
                 Text("Ask the agent about your project, or describe a task. Models are configured in the engine.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(ui.chat.items, key = { it.key }) { item -> ChatRow(item, vm) }
+            items(ui.chat.items, key = { it.key }) { item ->
+                ChatRow(
+                    item = item,
+                    vm = vm,
+                    onOpenModelPicker = onOpenModelPicker,
+                    onOpenModels = onOpenModels,
+                )
+            }
         }
         if (ui.chat.running) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,7 +352,12 @@ private fun RunningAgent(s: EngineState.Running, ui: AgentUiState, vm: AgentView
 }
 
 @Composable
-private fun ChatRow(item: ChatItem, vm: AgentViewModel) {
+private fun ChatRow(
+    item: ChatItem,
+    vm: AgentViewModel,
+    onOpenModelPicker: () -> Unit = {},
+    onOpenModels: () -> Unit = {},
+) {
     when (item) {
         is ChatItem.User -> Text(
             item.text,
@@ -219,7 +384,25 @@ private fun ChatRow(item: ChatItem, vm: AgentViewModel) {
         is ChatItem.StepSummary -> if (item.files.isNotEmpty()) {
             Text("Changed: ${item.files.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
-        is ChatItem.Error -> Text(item.message, color = MaterialTheme.colorScheme.error)
+        is ChatItem.Error -> {
+            if (item.message.contains("free-limit", ignoreCase = true)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Free Limit Reached", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(item.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onOpenModelPicker) { Text("Switch Model") }
+                            OutlinedButton(onClick = onOpenModels) { Text("Add API Key") }
+                        }
+                    }
+                }
+            } else {
+                Text(item.message, color = MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }
 

@@ -113,7 +113,19 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun newSession() = _ui.update { it.copy(activeSessionId = null, chat = ChatState()) }
+    fun newSession() = _ui.update { it.copy(activeSessionId = null, chat = ChatState(), error = null) }
+
+    fun setModel(key: String?) {
+        _ui.update { it.copy(model = key, error = null) }
+        viewModelScope.launch {
+            (getApplication<Application>() as EngiLoopApplication).container.preferences.setDefaultModel(key)
+            val ref = ModelCatalog.parseKey(key)
+            val id = _ui.value.activeSessionId
+            if (id != null && ref != null) {
+                attempt { engine.client?.switchModel(id, ref) }
+            }
+        }
+    }
 
     fun setMode(mode: String) {
         _ui.update { it.copy(mode = mode) }
